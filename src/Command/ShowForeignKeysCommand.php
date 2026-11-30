@@ -12,6 +12,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use Danilocgsilva\EntityClone\Domain;
 use Doctrine\ORM\EntityManagerInterface;
+use PDO;
 
 #[AsCommand(
     name: 'app:show-foreign-keys',
@@ -133,22 +134,22 @@ class ShowForeignKeysCommand extends BaseCommand
     protected function getPdoFromDatabaseAccessId(
         int $connectionId,
         EntityManagerInterface $entityManager
-    ): \PDO {
+    ): PDO {
         return Domain::getPdoFromDatabaseAccessId($connectionId, $entityManager);
     }
 
-    protected function listDatabases(\PDO $pdo): array
+    protected function listDatabases(PDO $pdo): array
     {
         $stmt = $pdo->query('SHOW DATABASES');
-        return $stmt->fetchAll(\PDO::FETCH_COLUMN);
+        return $stmt->fetchAll(PDO::FETCH_COLUMN);
     }
 
-    protected function listTables(\PDO $pdo, string $databaseName): array
+    protected function listTables(PDO $pdo, string $databaseName): array
     {
         return Domain::listTables($pdo, $databaseName);
     }
 
-    protected function getTableForeignKeys(\PDO $pdo, string $databaseName, string $tableName): array
+    protected function getTableForeignKeys(PDO $pdo, string $databaseName, string $tableName): array
     {
         return Domain::getTableForeignKeys($pdo, $databaseName, $tableName);
     }
