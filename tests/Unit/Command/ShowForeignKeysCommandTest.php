@@ -52,7 +52,7 @@ class ShowForeignKeysCommandTest extends TestCase
         $this->assertLessThan($promptPosition, $connectionsPosition);
     }
 
-    public function testUsesSelectedDatabaseWithoutPromptingForItsNameAgain(): void
+    public function testSelectsDatabaseAndTableFromAvailableOptions(): void
     {
         $connection = new DatabaseAccess();
         $connection->setId(17);
@@ -69,6 +69,7 @@ class ShowForeignKeysCommandTest extends TestCase
         $pdo = $this->createMock(\PDO::class);
         $command = new class($entityManager, $pdo) extends ShowForeignKeysCommand {
             public ?string $selectedDatabase = null;
+            public ?string $selectedTable = null;
 
             public function __construct(
                 private EntityManagerInterface $entityManager,
@@ -94,24 +95,37 @@ class ShowForeignKeysCommandTest extends TestCase
                 return ['archive_db', 'app_db'];
             }
 
+            protected function listTables(\PDO $pdo, string $databaseName): array
+            {
+                return ['users', 'accounts'];
+            }
+
             protected function getTableForeignKeys(
                 \PDO $pdo,
                 string $databaseName,
                 string $tableName
             ): array {
                 $this->selectedDatabase = $databaseName;
+                $this->selectedTable = $tableName;
                 return [];
             }
         };
         $tester = new CommandTester($command);
-        $tester->setInputs(['17', '1', 'users']);
+        $tester->setInputs(['17', '1', '2']);
 
         $tester->execute([]);
 
         $output = $tester->getDisplay();
+        $tablePosition = strpos($output, 'accounts');
+        $tablePromptPosition = strpos($output, 'Pick a table number:');
         $this->assertSame(0, $tester->getStatusCode());
         $this->assertSame('app_db', $command->selectedDatabase);
+        $this->assertSame('users', $command->selectedTable);
         $this->assertStringNotContainsString('Enter database name:', $output);
+        $this->assertStringNotContainsString('Enter table name:', $output);
+        $this->assertNotFalse($tablePosition);
+        $this->assertNotFalse($tablePromptPosition);
+        $this->assertLessThan($tablePromptPosition, $tablePosition);
         $this->assertStringContainsString(
             "No foreign keys found for table 'users' in database 'app_db'",
             $output

@@ -105,7 +105,20 @@ class ShowForeignKeysCommand extends BaseCommand
             return null;
         }
 
-        $tableName = $this->requireOption($input, $io, 'table-name', 'Enter table name:');
+        $tables = $this->listTables($pdo, $databaseName);
+        if (empty($tables)) {
+            $io->error("No tables found in database '{$databaseName}'.");
+            return null;
+        }
+
+        sort($tables);
+        $tableName = $this->requireOptionByNumber(
+            $input,
+            $io,
+            'table-name',
+            'Pick a table number:',
+            $tables
+        );
         if (!$tableName) {
             return null;
         }
@@ -128,6 +141,11 @@ class ShowForeignKeysCommand extends BaseCommand
     {
         $stmt = $pdo->query('SHOW DATABASES');
         return $stmt->fetchAll(\PDO::FETCH_COLUMN);
+    }
+
+    protected function listTables(\PDO $pdo, string $databaseName): array
+    {
+        return Domain::listTables($pdo, $databaseName);
     }
 
     protected function getTableForeignKeys(\PDO $pdo, string $databaseName, string $tableName): array
