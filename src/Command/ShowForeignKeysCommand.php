@@ -12,6 +12,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use Danilocgsilva\EntityClone\Domain;
 use Doctrine\ORM\EntityManagerInterface;
+use Danilocgsilva\EntityCloneCli\Helpers;
 use PDO;
 
 #[AsCommand(
@@ -135,7 +136,7 @@ class ShowForeignKeysCommand extends BaseCommand
         int $connectionId,
         EntityManagerInterface $entityManager
     ): PDO {
-        return Domain::getPdoFromDatabaseAccessId($connectionId, $entityManager);
+        return Helpers::createPdoFromDatabaseAccessId($connectionId, $entityManager);
     }
 
     protected function listDatabases(PDO $pdo): array
@@ -146,11 +147,11 @@ class ShowForeignKeysCommand extends BaseCommand
 
     protected function listTables(PDO $pdo, string $databaseName): array
     {
-        return Domain::listTables($pdo, $databaseName);
+        return (new Domain($pdo))->listTables($databaseName);
     }
 
     protected function getTableForeignKeys(PDO $pdo, string $databaseName, string $tableName): array
     {
-        return Domain::getTableForeignKeys($pdo, $databaseName, $tableName);
+        return (new Domain($pdo))->getTableForeignKeys($databaseName, $tableName);
     }
 }

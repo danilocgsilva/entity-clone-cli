@@ -8,6 +8,7 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use Danilocgsilva\EntityClone\Entities\DatabaseAccess;
+use Danilocgsilva\EntityClone\Domain;
 use Doctrine\ORM\EntityManagerInterface;
 use Danilocgsilva\EntityCloneCli\Helpers;
 
@@ -110,7 +111,7 @@ abstract class BaseCommand extends Command
             return $value;
         }
 
-        $tables = \Danilocgsilva\EntityClone\Domain::listTables($pdo, $databaseName);
+        $tables = (new Domain($pdo))->listTables($databaseName);
         if (empty($tables)) {
             $io->error('No tables found in this database.');
             return null;

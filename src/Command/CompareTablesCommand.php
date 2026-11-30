@@ -10,7 +10,6 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
-use Danilocgsilva\EntityClone\Domain;
 use Danilocgsilva\EntityClone\DatabaseWorks;
 use Danilocgsilva\EntityCloneCli\Helpers;
 use Danilocgsilva\EntityCloneCli\Command\DataCollectors\CompareTablesDataCollector;
@@ -68,12 +67,11 @@ class CompareTablesCommand extends BaseCommand
 
             $databaseName = $commonDatabases[$pick - 1];
 
-            $entityManager = Helpers::createEntityManager();
-            $pdo1 = Domain::getPdoFromDatabaseAccessId($access1->getId(), $entityManager);
-            $pdo2 = Domain::getPdoFromDatabaseAccessId($access2->getId(), $entityManager);
+            $domain1 = Helpers::createDomainFromDatabaseConnectionEntity($access1);
+            $domain2 = Helpers::createDomainFromDatabaseConnectionEntity($access2);
 
-            $tables1 = Domain::listTables($pdo1, $databaseName);
-            $tables2 = Domain::listTables($pdo2, $databaseName);
+            $tables1 = $domain1->listTables($databaseName);
+            $tables2 = $domain2->listTables($databaseName);
 
             sort($tables1);
             sort($tables2);

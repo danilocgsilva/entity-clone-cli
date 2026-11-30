@@ -12,6 +12,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use Danilocgsilva\EntityClone\Domain;
 use Danilocgsilva\EntityClone\EntityManagerFactory;
+use Danilocgsilva\EntityCloneCli\Helpers;
 
 #[AsCommand(
     name: 'app:list-fields',
@@ -63,10 +64,10 @@ class ListFieldsCommand extends Command
             );
 
             // Get PDO connection from database access ID
-            $pdo = Domain::getPdoFromDatabaseAccessId($connectionId, $entityManager);
+            $pdo = Helpers::createPdoFromDatabaseAccessId($connectionId, $entityManager);
 
             // Get fields from table
-            $fields = Domain::getFieldsFromTable($pdo, $tableName);
+            $fields = (new Domain($pdo))->getFieldsFromTable($tableName);
 
             if (empty($fields)) {
                 $io->info("No fields found for table '{$tableName}' in connection {$connectionId}.");

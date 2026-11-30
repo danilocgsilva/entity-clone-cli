@@ -61,13 +61,11 @@ class CreateTableFromSourceCommand extends BaseCommand
                 throw new RuntimeException("Target connection with ID {$targetConnectionId} not found");
             }
 
-            Domain::createTableFromSource(
-                (int) $sourceConnectionId,
-                (int) $targetConnectionId,
-                $databaseName,
-                $tableName,
-                $entityManager
-            );
+            $sourcePdo = Helpers::createPdoFromDatabaseConnectionEntity($sourceConnection);
+            $sourcePdo->exec("USE `{$databaseName}`");
+            $sourceDomain = new Domain($sourcePdo);
+            $targetDomain = Helpers::createDomainFromDatabaseConnectionEntity($targetConnection);
+            $sourceDomain->createTableFromSource($targetDomain, $databaseName, $tableName);
 
             $io->success("Table '{$tableName}' successfully created in database '{$databaseName}' from source connection");
             return Command::SUCCESS;

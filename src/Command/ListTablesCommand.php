@@ -12,6 +12,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use Danilocgsilva\EntityClone\Domain;
 use Danilocgsilva\EntityClone\Entities\DatabaseAccess;
+use Danilocgsilva\EntityCloneCli\Helpers;
 use Doctrine\ORM\EntityManagerInterface;
 
 #[AsCommand(
@@ -167,16 +168,16 @@ class ListTablesCommand extends BaseCommand
         int $connectionId,
         EntityManagerInterface $entityManager
     ): \PDO {
-        return Domain::getPdoFromDatabaseAccessId($connectionId, $entityManager);
+        return Helpers::createPdoFromDatabaseAccessId($connectionId, $entityManager);
     }
 
     protected function listDatabases(\PDO $pdo, bool $excludeSystem): array
     {
-        return Domain::listDatabases($pdo, $excludeSystem);
+        return (new Domain($pdo))->listDatabases($excludeSystem);
     }
 
     protected function listTables(\PDO $pdo, string $databaseName): array
     {
-        return Domain::listTables($pdo, $databaseName);
+        return (new Domain($pdo))->listTables($databaseName);
     }
 }

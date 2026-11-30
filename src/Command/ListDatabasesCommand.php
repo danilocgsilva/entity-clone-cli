@@ -53,9 +53,10 @@ class ListDatabasesCommand extends BaseCommand
 
             $entityManager = Helpers::createEntityManager();
 
-            $pdo = Domain::getPdoFromDatabaseAccessId($connectionId, $entityManager);
+            $pdo = Helpers::createPdoFromDatabaseAccessId($connectionId, $entityManager);
+            $domain = new Domain($pdo);
 
-            $databases = Domain::listDatabases($pdo, true);
+            $databases = $domain->listDatabases(true);
 
             if (empty($databases)) {
                 $io->info("No databases found for connection {$connectionId}.");

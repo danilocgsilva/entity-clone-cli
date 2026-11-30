@@ -51,7 +51,7 @@ class ListTableSizesCommand extends BaseCommand
             }
 
             $tableSizes = [];
-            foreach (Domain::listTableSizes($data['pdo'], $data['databaseName']) as $tableSize) {
+            foreach ((new Domain($data['pdo']))->listTableSizes($data['databaseName']) as $tableSize) {
                 $tableSizes[] = [
                     'Table' => $tableSize['table'],
                     'Size'  => $this->formatFileSize((float) $tableSize['size'])

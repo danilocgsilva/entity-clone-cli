@@ -138,21 +138,21 @@ class CloneRecordCommand extends BaseCommand
 
     protected function getPdoFromDatabaseAccessId(int $id, EntityManagerInterface $em): \PDO
     {
-        return Domain::getPdoFromDatabaseAccessId($id, $em);
+        return Helpers::createPdoFromDatabaseAccessId($id, $em);
     }
 
     protected function listDatabases(\PDO $pdo, bool $excludeSystem): array
     {
-        return Domain::listDatabases($pdo, $excludeSystem);
+        return (new Domain($pdo))->listDatabases($excludeSystem);
     }
 
     protected function listTables(\PDO $pdo, string $database): array
     {
-        return Domain::listTables($pdo, $database);
+        return (new Domain($pdo))->listTables($database);
     }
 
     protected function cloneRecordSecure(\PDO $source, \PDO $target, string $table, string|int $id): bool
     {
-        return Domain::cloneRecordSecure($source, $target, $table, $id);
+        return (new Domain($source))->cloneRecordSecure(new Domain($target), $table, (int) $id);
     }
 }

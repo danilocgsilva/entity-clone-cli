@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Danilocgsilva\EntityCloneCli\Command\DataCollectors;
 
-use Danilocgsilva\EntityClone\Domain;
 use Danilocgsilva\EntityClone\Entities\DatabaseAccess;
+use Danilocgsilva\EntityCloneCli\Helpers;
 use PDO;
 
 class ListTableSizesDataCollector extends BaseDataCollector
@@ -26,7 +26,7 @@ class ListTableSizesDataCollector extends BaseDataCollector
                 return null;
             }
 
-            $pdo = Domain::createPdoFromDatabaseConnectionEntity($databaseAccess);
+            $pdo = Helpers::createPdoFromDatabaseConnectionEntity($databaseAccess);
 
             $stmt = $pdo->prepare('SHOW DATABASES');
             $stmt->execute();

@@ -64,7 +64,8 @@ class ListTableEntryCountsCommand extends BaseCommand
                 return Command::FAILURE;
             }
 
-            $pdo = Domain::createPdoFromDatabaseConnectionEntity($databaseAccess);
+            $pdo = Helpers::createPdoFromDatabaseConnectionEntity($databaseAccess);
+            $domain = new Domain($pdo);
 
             // List available databases
             $stmt = $pdo->query('SHOW DATABASES');
@@ -120,7 +121,7 @@ class ListTableEntryCountsCommand extends BaseCommand
             }
 
             $tableCounts = [];
-            foreach (Domain::listTableEntryCounts($pdo, $databaseName) as $tableCount) {
+            foreach ($domain->listTableEntryCounts($databaseName) as $tableCount) {
                 $tableCounts[] = [
                     'Table' => $tableCount['table'],
                     'Count' => number_format($tableCount['count'], 0)

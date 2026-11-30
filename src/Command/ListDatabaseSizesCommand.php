@@ -66,13 +66,14 @@ class ListDatabaseSizesCommand extends BaseCommand
             }
 
             // Get PDO from the selected connection
-            $pdo = Domain::getPdoFromDatabaseAccessId($connectionId, $entityManager);
+            $pdo = Helpers::createPdoFromDatabaseAccessId($connectionId, $entityManager);
+            $domain = new Domain($pdo);
 
             $io->section("Databases for '{$databaseAccess->getName()}' (ID: {$connectionId})");
 
             $sizeCount = 0;
             
-            foreach (Domain::listDatabaseSizes($pdo) as $sizeInfo) {
+            foreach ($domain->listDatabaseSizes() as $sizeInfo) {
                 $size = $sizeInfo['size'];
 
                 if ($size < 1024) {

@@ -56,9 +56,9 @@ class TestConnectionCommand extends BaseCommand
             
             $entityManager = Helpers::createEntityManager();
             
-            $pdo = Domain::getPdoFromDatabaseAccessId($connectionId, $entityManager);
+            $pdo = Helpers::createPdoFromDatabaseAccessId($connectionId, $entityManager);
 
-            $connectionTestResult = Domain::testPdoConnection($pdo);
+            $connectionTestResult = (new Domain($pdo))->testPdoConnection();
 
             if ($connectionTestResult) {
                 $io->success("PDO connection successful (connection ID: {$connectionId}).");

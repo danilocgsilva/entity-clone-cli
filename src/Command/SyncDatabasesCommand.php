@@ -56,9 +56,11 @@ class SyncDatabasesCommand extends BaseCommand
             }
 
             $entityManager = Helpers::createEntityManager();
+            $sourcePdo = Helpers::createPdoFromDatabaseAccessId($sourceConnectionId, $entityManager);
+            $targetPdo = Helpers::createPdoFromDatabaseAccessId($targetConnectionId, $entityManager);
 
             $results = [];
-            foreach (Domain::syncDatabasesBetweenConnections($sourceConnectionId, $targetConnectionId, $entityManager) as $result) {
+            foreach ((new Domain($sourcePdo))->syncDatabasesBetweenConnections(new Domain($targetPdo)) as $result) {
                 $results[] = $result;
             }
 

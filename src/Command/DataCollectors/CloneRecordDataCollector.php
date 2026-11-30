@@ -7,9 +7,9 @@ namespace Danilocgsilva\EntityCloneCli\Command\DataCollectors;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use Danilocgsilva\EntityClone\Entities\DatabaseAccess;
+use Danilocgsilva\EntityClone\Domain;
 use Doctrine\ORM\EntityManagerInterface;
 use Danilocgsilva\EntityCloneCli\Helpers;
-use PDO;
 
 class CloneRecordDataCollector extends BaseDataCollector
 {
@@ -205,16 +205,16 @@ class CloneRecordDataCollector extends BaseDataCollector
 
     protected function createPdoFromDatabaseConnectionEntity(DatabaseAccess $dbAccess): \PDO
     {
-        return \Danilocgsilva\EntityClone\Domain::createPdoFromDatabaseConnectionEntity($dbAccess);
+        return Helpers::createPdoFromDatabaseConnectionEntity($dbAccess);
     }
 
     protected function listDatabases(\PDO $pdo, bool $excludeSystem): array
     {
-        return \Danilocgsilva\EntityClone\Domain::listDatabases($pdo, $excludeSystem);
+        return (new Domain($pdo))->listDatabases($excludeSystem);
     }
 
     protected function listTables(\PDO $pdo, string $databaseName): array
     {
-        return \Danilocgsilva\EntityClone\Domain::listTables($pdo, $databaseName);
+        return (new Domain($pdo))->listTables($databaseName);
     }
 }

@@ -37,7 +37,7 @@ class GetCreateTableStatementCommand extends BaseCommand
             $connectionId = $this->askConnectionId($input, $io, $entityManager);
             if (!$connectionId) return Command::FAILURE;
 
-            $pdo = Domain::getPdoFromDatabaseAccessId($connectionId, $entityManager);
+            $pdo = Helpers::createPdoFromDatabaseAccessId($connectionId, $entityManager);
 
             $databaseName = $this->askDatabaseName($input, $io, $pdo);
             if (!$databaseName) return Command::FAILURE;
@@ -46,7 +46,7 @@ class GetCreateTableStatementCommand extends BaseCommand
             if (!$tableName) return Command::FAILURE;
             $pdo->exec("USE `{$databaseName}`");
 
-            $statement = Domain::getCreateTableStatement($pdo, $tableName);
+            $statement = (new Domain($pdo))->getCreateTableStatement($tableName);
 
             $io->writeln($statement);
 
