@@ -36,7 +36,7 @@ class CloneRecordCommandTest extends TestCase
         $this->assertTrue($definition->hasOption('source-connection-id'));
         $this->assertTrue($definition->hasOption('target-connection-id'));
         $this->assertTrue($definition->hasOption('source-database-name'));
-        $this->assertTrue($definition->hasOption('target-database-name'));
+        $this->assertFalse($definition->hasOption('target-database-name'));
         $this->assertTrue($definition->hasOption('table-name'));
         $this->assertTrue($definition->hasOption('record-id'));
     }
@@ -94,18 +94,23 @@ class CloneRecordCommandTest extends TestCase
 
             protected function listDatabases(\PDO $pdo, bool $excludeSystem): array
             {
-                return $pdo === $this->sourcePdo ? ['db_src'] : ['db_tgt'];
+                return ['db_src'];
             }
 
             protected function listTables(\PDO $pdo, string $database): array
             {
+                $this->listedDatabases[$pdo === $this->sourcePdo ? 'source' : 'target'] = $database;
                 return ['users'];
             }
 
             protected function cloneRecordSecure(\PDO $source, \PDO $target, string $table, string|int $id): bool
             {
+                $this->clonedTableName = $table;
                 return true;
             }
+
+            public ?string $clonedTableName = null;
+            public array $listedDatabases = [];
 
             protected function makeDataCollector(InputInterface $input, SymfonyStyle $io, EntityManagerInterface $em): CloneRecordDataCollector
             {
@@ -130,27 +135,43 @@ class CloneRecordCommandTest extends TestCase
 
                     protected function listDatabases(\PDO $pdo, bool $excludeSystem): array
                     {
-                        return $pdo === $this->sourcePdo ? ['db_src'] : ['db_tgt'];
+                        return ['db_src'];
+                    }
+
+                    protected function listTables(\PDO $pdo, string $databaseName): array
+                    {
+                        return ['users', 'accounts'];
                     }
                 };
             }
         };
 
         $tester = new CommandTester($command);
-        $tester->setInputs(['1', '1']);
+        $tester->setInputs(['1', '2', '1', '2']);
         $tester->execute([
-            '--source-connection-id' => '1',
-            '--target-connection-id' => '2',
-            '--table-name'           => 'users',
             '--record-id'            => '42',
         ]);
 
         $output = $tester->getDisplay();
 
         $this->assertSame(0, $tester->getStatusCode());
+        $this->assertSame('users', $command->clonedTableName);
+        $this->assertSame(
+            ['source' => 'db_src', 'target' => 'db_src'],
+            $command->listedDatabases
+        );
         $this->assertStringContainsString('Clone Database Record', $output);
+        $this->assertStringContainsString(
+            "Available databases on the source connection 'Source' (ID 1)",
+            $output
+        );
         $this->assertStringContainsString('db_src', $output);
-        $this->assertStringContainsString('db_tgt', $output);
+        $this->assertStringContainsString(
+            "Available tables in source database 'db_src' on connection 'Source'",
+            $output
+        );
+        $this->assertStringContainsString('accounts', $output);
+        $this->assertStringContainsString('users', $output);
         $this->assertStringContainsString('Record with ID 42 cloned successfully', $output);
     }
 }

@@ -55,12 +55,6 @@ class CloneRecordCommand extends BaseCommand
                 'Source database name'
             )
             ->addOption(
-                'target-database-name',
-                'td',
-                InputOption::VALUE_REQUIRED,
-                'Target database name'
-            )
-            ->addOption(
                 'table-name',
                 't',
                 InputOption::VALUE_REQUIRED,
@@ -89,7 +83,6 @@ class CloneRecordCommand extends BaseCommand
             }
 
             $sourceDatabaseName = $data['sourceDatabaseName'];
-            $targetDatabaseName = $data['targetDatabaseName'];
             $tableName = $data['tableName'];
             $recordId = $data['recordId'];
             $sourceConnectionId = $data['sourceConnectionId'];
@@ -105,14 +98,20 @@ class CloneRecordCommand extends BaseCommand
             }
 
             $targetDatabases = $this->listDatabases($targetPdo, true);
-            if (!in_array($targetDatabaseName, $targetDatabases)) {
-                $io->error("Target database '{$targetDatabaseName}' not found");
+            if (!in_array($sourceDatabaseName, $targetDatabases)) {
+                $io->error("Database '{$sourceDatabaseName}' not found in target connection");
                 return Command::FAILURE;
             }
 
             $sourceTables = $this->listTables($sourcePdo, $sourceDatabaseName);
             if (!in_array($tableName, $sourceTables)) {
                 $io->error("Table '{$tableName}' not found in database '{$sourceDatabaseName}'");
+                return Command::FAILURE;
+            }
+
+            $targetTables = $this->listTables($targetPdo, $sourceDatabaseName);
+            if (!in_array($tableName, $targetTables)) {
+                $io->error("Table '{$tableName}' not found in target database '{$sourceDatabaseName}'");
                 return Command::FAILURE;
             }
 

@@ -48,14 +48,12 @@ class CloneRecordDataCollector extends BaseDataCollector
             );
             if (!$sourceDatabaseName) return null;
 
-            $targetDatabaseName = $this->selectDatabase(
-                'target-database-name',
-                'Select the target database number:',
-                $targetConnection
+            $tableName = $this->selectTable(
+                'table-name',
+                'Select the table number to clone a record from:',
+                $sourceConnection,
+                $sourceDatabaseName
             );
-            if (!$targetDatabaseName) return null;
-
-            $tableName = $this->requireOption('table-name', 'Enter table name to clone record from');
             if (!$tableName) return null;
 
             $recordId = (int) $this->requireOption('record-id', 'Enter ID of the record to clone');
@@ -63,7 +61,6 @@ class CloneRecordDataCollector extends BaseDataCollector
 
             return [
                 'sourceDatabaseName' => $sourceDatabaseName,
-                'targetDatabaseName' => $targetDatabaseName,
                 'tableName' => $tableName,
                 'recordId' => $recordId,
                 'sourceConnectionId' => $sourceConnection->getId(),
@@ -142,6 +139,9 @@ class CloneRecordDataCollector extends BaseDataCollector
             return null;
         }
 
+        $this->io->section(
+            "Available databases on the source connection '{$connection->getName()}' (ID {$connection->getId()}):"
+        );
         $this->io->table(
             ['Number', 'Database'],
             array_map(
@@ -160,6 +160,49 @@ class CloneRecordDataCollector extends BaseDataCollector
         return $databases[$pick - 1];
     }
 
+    private function selectTable(
+        string $option,
+        string $question,
+        DatabaseAccess $sourceConnection,
+        string $databaseName
+    ): ?string {
+        $tableName = $this->input->getOption($option);
+        if ($tableName) {
+            return $tableName;
+        }
+
+        $tables = $this->listTables(
+            $this->createPdoFromDatabaseConnectionEntity($sourceConnection),
+            $databaseName
+        );
+        sort($tables);
+
+        if (empty($tables)) {
+            $this->io->error("No tables found in database '{$databaseName}'.");
+            return null;
+        }
+
+        $this->io->section(
+            "Available tables in source database '{$databaseName}' on connection '{$sourceConnection->getName()}':"
+        );
+        $this->io->table(
+            ['Number', 'Table'],
+            array_map(
+                fn(string $table, int $index): array => [$index + 1, $table],
+                $tables,
+                array_keys($tables)
+            )
+        );
+
+        $pick = (int) $this->io->ask($question);
+        if ($pick < 1 || $pick > count($tables)) {
+            $this->io->error('Invalid table selection.');
+            return null;
+        }
+
+        return $tables[$pick - 1];
+    }
+
     protected function createPdoFromDatabaseConnectionEntity(DatabaseAccess $dbAccess): \PDO
     {
         return \Danilocgsilva\EntityClone\Domain::createPdoFromDatabaseConnectionEntity($dbAccess);
@@ -168,5 +211,10 @@ class CloneRecordDataCollector extends BaseDataCollector
     protected function listDatabases(\PDO $pdo, bool $excludeSystem): array
     {
         return \Danilocgsilva\EntityClone\Domain::listDatabases($pdo, $excludeSystem);
+    }
+
+    protected function listTables(\PDO $pdo, string $databaseName): array
+    {
+        return \Danilocgsilva\EntityClone\Domain::listTables($pdo, $databaseName);
     }
 }
