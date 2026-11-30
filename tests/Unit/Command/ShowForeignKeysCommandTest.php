@@ -51,4 +51,70 @@ class ShowForeignKeysCommandTest extends TestCase
         $this->assertNotFalse($promptPosition);
         $this->assertLessThan($promptPosition, $connectionsPosition);
     }
+
+    public function testUsesSelectedDatabaseWithoutPromptingForItsNameAgain(): void
+    {
+        $connection = new DatabaseAccess();
+        $connection->setId(17);
+        $connection->setName('Available connection');
+
+        $repository = $this->createMock(EntityRepository::class);
+        $repository->method('findAll')->willReturn([$connection]);
+
+        $entityManager = $this->createMock(EntityManagerInterface::class);
+        $entityManager->method('getRepository')
+            ->with(DatabaseAccess::class)
+            ->willReturn($repository);
+
+        $pdo = $this->createMock(\PDO::class);
+        $command = new class($entityManager, $pdo) extends ShowForeignKeysCommand {
+            public ?string $selectedDatabase = null;
+
+            public function __construct(
+                private EntityManagerInterface $entityManager,
+                private \PDO $pdo
+            ) {
+                parent::__construct();
+            }
+
+            protected function createEntityManager(): EntityManagerInterface
+            {
+                return $this->entityManager;
+            }
+
+            protected function getPdoFromDatabaseAccessId(
+                int $connectionId,
+                EntityManagerInterface $entityManager
+            ): \PDO {
+                return $this->pdo;
+            }
+
+            protected function listDatabases(\PDO $pdo): array
+            {
+                return ['archive_db', 'app_db'];
+            }
+
+            protected function getTableForeignKeys(
+                \PDO $pdo,
+                string $databaseName,
+                string $tableName
+            ): array {
+                $this->selectedDatabase = $databaseName;
+                return [];
+            }
+        };
+        $tester = new CommandTester($command);
+        $tester->setInputs(['17', '1', 'users']);
+
+        $tester->execute([]);
+
+        $output = $tester->getDisplay();
+        $this->assertSame(0, $tester->getStatusCode());
+        $this->assertSame('app_db', $command->selectedDatabase);
+        $this->assertStringNotContainsString('Enter database name:', $output);
+        $this->assertStringContainsString(
+            "No foreign keys found for table 'users' in database 'app_db'",
+            $output
+        );
+    }
 }

@@ -11,6 +11,7 @@ use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use Danilocgsilva\EntityClone\Domain;
+use Doctrine\ORM\EntityManagerInterface;
 
 #[AsCommand(
     name: 'app:show-foreign-keys',
@@ -31,7 +32,8 @@ class ShowForeignKeysCommand extends BaseCommand
         $io = new SymfonyStyle($input, $output);
         $io->title('Foreign Keys Information');
 
-        $options = $this->initializeOptions($input, $io);
+        $entityManager = $this->createEntityManager();
+        $options = $this->initializeOptions($input, $io, $entityManager);
         if ($options === null) {
             return Command::FAILURE;
         }
@@ -39,9 +41,8 @@ class ShowForeignKeysCommand extends BaseCommand
         [$connectionId, $databaseName, $tableName] = $options;
 
         try {
-            $pdo = Domain::getPdoFromDatabaseAccessId((int) $connectionId, $entityManager);
-
-            $foreignKeys = Domain::getTableForeignKeys($pdo, $databaseName, $tableName);
+            $pdo = $this->getPdoFromDatabaseAccessId((int) $connectionId, $entityManager);
+            $foreignKeys = $this->getTableForeignKeys($pdo, $databaseName, $tableName);
 
             if (empty($foreignKeys)) {
                 $io->info("No foreign keys found for table '{$tableName}' in database '{$databaseName}'");
@@ -72,18 +73,19 @@ class ShowForeignKeysCommand extends BaseCommand
         return Command::SUCCESS;
     }
 
-    private function initializeOptions(InputInterface $input, SymfonyStyle $io): ?array
+    private function initializeOptions(
+        InputInterface $input,
+        SymfonyStyle $io,
+        EntityManagerInterface $entityManager
+    ): ?array
     {
-        $entityManager = $this->createEntityManager();
         $connectionId = $this->askConnectionId($input, $io, $entityManager);
         if (!$connectionId) {
             return null;
         }
 
-        $pdo = Domain::getPdoFromDatabaseAccessId((int) $connectionId, $entityManager);
-        
-        $stmt = $pdo->query('SHOW DATABASES');
-        $databases = $stmt->fetchAll(\PDO::FETCH_COLUMN);
+        $pdo = $this->getPdoFromDatabaseAccessId((int) $connectionId, $entityManager);
+        $databases = $this->listDatabases($pdo);
         
         if (empty($databases)) {
             $io->error('No databases found for this connection.');
@@ -99,8 +101,6 @@ class ShowForeignKeysCommand extends BaseCommand
             'Pick a database number:', 
             $databases
         );
-
-        $databaseName = $this->requireOption($input, $io, 'database-name', 'Enter database name:');
         if (!$databaseName) {
             return null;
         }
@@ -115,5 +115,23 @@ class ShowForeignKeysCommand extends BaseCommand
             $databaseName,
             $tableName
         ];
+    }
+
+    protected function getPdoFromDatabaseAccessId(
+        int $connectionId,
+        EntityManagerInterface $entityManager
+    ): \PDO {
+        return Domain::getPdoFromDatabaseAccessId($connectionId, $entityManager);
+    }
+
+    protected function listDatabases(\PDO $pdo): array
+    {
+        $stmt = $pdo->query('SHOW DATABASES');
+        return $stmt->fetchAll(\PDO::FETCH_COLUMN);
+    }
+
+    protected function getTableForeignKeys(\PDO $pdo, string $databaseName, string $tableName): array
+    {
+        return Domain::getTableForeignKeys($pdo, $databaseName, $tableName);
     }
 }
