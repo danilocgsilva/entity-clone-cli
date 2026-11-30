@@ -37,6 +37,18 @@ class CloneRecordCommand extends BaseCommand
     {
         $this
             ->addOption(
+                'source-connection-id',
+                's',
+                InputOption::VALUE_REQUIRED,
+                'Source database connection ID'
+            )
+            ->addOption(
+                'target-connection-id',
+                'g',
+                InputOption::VALUE_REQUIRED,
+                'Target database connection ID'
+            )
+            ->addOption(
                 'source-database-name',
                 'sd',
                 InputOption::VALUE_REQUIRED,
@@ -82,10 +94,6 @@ class CloneRecordCommand extends BaseCommand
             $recordId = $data['recordId'];
             $sourceConnectionId = $data['sourceConnectionId'];
             $targetConnectionId = $data['targetConnectionId'];
-
-            $io->section('Available Database Connections');
-            $this->connectionLister->listConnections($io);
-            $io->newLine();
 
             $sourcePdo = $this->getPdoFromDatabaseAccessId($sourceConnectionId, $em);
             $targetPdo = $this->getPdoFromDatabaseAccessId($targetConnectionId, $em);

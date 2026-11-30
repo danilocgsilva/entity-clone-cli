@@ -33,6 +33,8 @@ class CloneRecordCommandTest extends TestCase
     public function testConfigureAddsAllOptions(): void
     {
         $definition = $this->command->getDefinition();
+        $this->assertTrue($definition->hasOption('source-connection-id'));
+        $this->assertTrue($definition->hasOption('target-connection-id'));
         $this->assertTrue($definition->hasOption('source-database-name'));
         $this->assertTrue($definition->hasOption('target-database-name'));
         $this->assertTrue($definition->hasOption('table-name'));
@@ -52,8 +54,19 @@ class CloneRecordCommandTest extends TestCase
 
         $dbAccess1 = new DatabaseAccess();
         $dbAccess1->setId(1);
+        $dbAccess1->setName('Source');
+        $dbAccess1->setHost('localhost');
+        $dbAccess1->setUser('source_user');
+        $dbAccess1->setDatabaseName('db_src');
+        $dbAccess1->setPort(3306);
+
         $dbAccess2 = new DatabaseAccess();
         $dbAccess2->setId(2);
+        $dbAccess2->setName('Target');
+        $dbAccess2->setHost('localhost');
+        $dbAccess2->setUser('target_user');
+        $dbAccess2->setDatabaseName('db_tgt');
+        $dbAccess2->setPort(3306);
 
         $repository = $this->createMock(EntityRepository::class);
         $repository->method('findAll')->willReturn([$dbAccess1, $dbAccess2]);
@@ -124,9 +137,10 @@ class CloneRecordCommandTest extends TestCase
         };
 
         $tester = new CommandTester($command);
+        $tester->setInputs(['1', '1']);
         $tester->execute([
-            '--source-database-name' => 'db_src',
-            '--target-database-name' => 'db_tgt',
+            '--source-connection-id' => '1',
+            '--target-connection-id' => '2',
             '--table-name'           => 'users',
             '--record-id'            => '42',
         ]);
@@ -135,6 +149,8 @@ class CloneRecordCommandTest extends TestCase
 
         $this->assertSame(0, $tester->getStatusCode());
         $this->assertStringContainsString('Clone Database Record', $output);
+        $this->assertStringContainsString('db_src', $output);
+        $this->assertStringContainsString('db_tgt', $output);
         $this->assertStringContainsString('Record with ID 42 cloned successfully', $output);
     }
 }
