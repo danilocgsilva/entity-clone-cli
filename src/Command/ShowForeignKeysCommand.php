@@ -97,11 +97,12 @@ class ShowForeignKeysCommand extends BaseCommand
         sort($databases);
         
         $databaseName = $this->requireOptionByNumber(
-            $input, 
-            $io, 
-            'database-name', 
-            'Pick a database number:', 
-            $databases
+            $input,
+            $io,
+            'database-name',
+            'Pick a database number or enter the database name:',
+            $databases,
+            true
         );
         if (!$databaseName) {
             return null;
@@ -118,8 +119,9 @@ class ShowForeignKeysCommand extends BaseCommand
             $input,
             $io,
             'table-name',
-            'Pick a table number:',
-            $tables
+            'Pick a table number or enter the table name:',
+            $tables,
+            true
         );
         if (!$tableName) {
             return null;

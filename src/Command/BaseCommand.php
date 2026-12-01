@@ -40,6 +40,7 @@ abstract class BaseCommand extends Command
      * @param string $option The option name to check
      * @param string $question The question to ask the user
      * @param array $options List of available options
+     * @param bool $allowOptionValue Whether to also accept an option value as input
      * @return string|null The selected option value or null on failure
      */
     protected function requireOptionByNumber(
@@ -47,11 +48,12 @@ abstract class BaseCommand extends Command
         SymfonyStyle $io, 
         string $option, 
         string $question, 
-        array $options
+        array $options,
+        bool $allowOptionValue = false
     ): ?string {
         $value = $input->getOption($option);
         if ($value) {
-            if (!in_array($value, $options)) {
+            if (!in_array($value, $options, true)) {
                 $io->error("Provided value '{$value}' is not in the available options.");
                 return null;
             }
@@ -67,7 +69,17 @@ abstract class BaseCommand extends Command
             $io->writeln(sprintf('%d. %s', $index + 1, $optionValue));
         }
 
-        $pick = (int) $io->ask($question);
+        $selection = trim((string) $io->ask($question));
+        if ($allowOptionValue && in_array($selection, $options, true)) {
+            return $selection;
+        }
+
+        if (!ctype_digit($selection)) {
+            $io->error('Invalid selection.');
+            return null;
+        }
+
+        $pick = (int) $selection;
         if ($pick < 1 || $pick > count($options)) {
             $io->error('Invalid selection.');
             return null;
@@ -91,17 +103,14 @@ abstract class BaseCommand extends Command
         }
 
         sort($databases);
-        foreach ($databases as $i => $db) {
-            $io->writeln(sprintf('%d. %s', $i + 1, $db));
-        }
-
-        $pick = (int) $io->ask('Pick a database number');
-        if ($pick < 1 || $pick > count($databases)) {
-            $io->error('Invalid selection.');
-            return null;
-        }
-
-        return $databases[$pick - 1];
+        return $this->requireOptionByNumber(
+            $input,
+            $io,
+            'database-name',
+            'Pick a database number or enter the database name:',
+            $databases,
+            true
+        );
     }
 
     protected function askTableName(InputInterface $input, SymfonyStyle $io, \PDO $pdo, string $databaseName): ?string
@@ -118,17 +127,14 @@ abstract class BaseCommand extends Command
         }
 
         sort($tables);
-        foreach ($tables as $i => $table) {
-            $io->writeln(sprintf('%d. %s', $i + 1, $table));
-        }
-
-        $pick = (int) $io->ask('Pick a table number:');
-        if ($pick < 1 || $pick > count($tables)) {
-            $io->error('Invalid selection.');
-            return null;
-        }
-
-        return $tables[$pick - 1];
+        return $this->requireOptionByNumber(
+            $input,
+            $io,
+            'table-name',
+            'Pick a table number or enter the table name:',
+            $tables,
+            true
+        );
     }
 
     protected function askConnectionId(InputInterface $input, SymfonyStyle $io, EntityManagerInterface $entityManager): ?int

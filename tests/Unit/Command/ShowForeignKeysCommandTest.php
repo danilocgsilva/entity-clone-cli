@@ -9,6 +9,7 @@ use Danilocgsilva\EntityClone\Entities\DatabaseAccess;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\EntityRepository;
 use PHPUnit\Framework\TestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Console\Tester\CommandTester;
 
 class ShowForeignKeysCommandTest extends TestCase
@@ -52,7 +53,13 @@ class ShowForeignKeysCommandTest extends TestCase
         $this->assertLessThan($promptPosition, $connectionsPosition);
     }
 
-    public function testSelectsDatabaseAndTableFromAvailableOptions(): void
+    #[DataProvider('optionSelections')]
+    public function testSelectsDatabaseAndTableFromAvailableOptions(
+        string $databaseSelection,
+        string $tableSelection,
+        string $expectedDatabase,
+        string $expectedTable
+    ): void
     {
         $connection = new DatabaseAccess();
         $connection->setId(17);
@@ -111,24 +118,33 @@ class ShowForeignKeysCommandTest extends TestCase
             }
         };
         $tester = new CommandTester($command);
-        $tester->setInputs(['17', '1', '2']);
+        $tester->setInputs(['17', $databaseSelection, $tableSelection]);
 
         $tester->execute([]);
 
         $output = $tester->getDisplay();
-        $tablePosition = strpos($output, 'accounts');
-        $tablePromptPosition = strpos($output, 'Pick a table number:');
+        $tablePosition = strpos($output, $expectedTable);
+        $tablePromptPosition = strpos($output, 'Pick a table number or enter the table name:');
         $this->assertSame(0, $tester->getStatusCode());
-        $this->assertSame('app_db', $command->selectedDatabase);
-        $this->assertSame('users', $command->selectedTable);
+        $this->assertSame($expectedDatabase, $command->selectedDatabase);
+        $this->assertSame($expectedTable, $command->selectedTable);
         $this->assertStringNotContainsString('Enter database name:', $output);
         $this->assertStringNotContainsString('Enter table name:', $output);
         $this->assertNotFalse($tablePosition);
         $this->assertNotFalse($tablePromptPosition);
         $this->assertLessThan($tablePromptPosition, $tablePosition);
         $this->assertStringContainsString(
-            "No foreign keys found for table 'users' in database 'app_db'",
+            "No foreign keys found for table '{$expectedTable}' in database '{$expectedDatabase}'",
             $output
         );
+    }
+
+    public static function optionSelections(): array
+    {
+        return [
+            'database and table numbers' => ['1', '2', 'app_db', 'users'],
+            'database name and table number' => ['app_db', '2', 'app_db', 'users'],
+            'database number and table name' => ['1', 'accounts', 'app_db', 'accounts'],
+        ];
     }
 }

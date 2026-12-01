@@ -6,13 +6,105 @@ namespace Tests\Unit\Command;
 
 use Danilocgsilva\EntityCloneCli\Command\GetEntryCommand;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
 use PDO;
+use PDOStatement;
 
 class GetEntryCommandTest extends TestCase
 {
+    #[DataProvider('interactiveSelections')]
+    public function testExecuteAcceptsDatabaseAndTableNumbersOrNames(
+        string $databaseSelection,
+        string $tableSelection
+    ): void {
+        $entityManager = $this->createStub(EntityManagerInterface::class);
+        $databaseStatement = $this->createMock(PDOStatement::class);
+        $databaseStatement->method('fetchAll')
+            ->with(PDO::FETCH_COLUMN)
+            ->willReturn(['archive', 'app']);
+        $tableStatement = $this->createMock(PDOStatement::class);
+        $tableStatement->method('fetchAll')
+            ->with(PDO::FETCH_COLUMN)
+            ->willReturn(['users', 'accounts']);
+
+        $pdo = $this->getMockBuilder(PDO::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['query', 'exec'])
+            ->getMock();
+        $pdo->method('query')->willReturnCallback(
+            static fn(string $query): PDOStatement => match ($query) {
+                'SHOW DATABASES' => $databaseStatement,
+                'SHOW TABLES' => $tableStatement,
+                default => throw new \LogicException("Unexpected query: {$query}"),
+            }
+        );
+        $pdo->method('exec')->with('USE `app`')->willReturn(0);
+
+        $command = new class($entityManager, $pdo) extends GetEntryCommand {
+            public array $requestedEntry = [];
+
+            public function __construct(
+                private EntityManagerInterface $entityManager,
+                private PDO $pdo
+            ) {
+                parent::__construct();
+            }
+
+            protected function createEntityManager(): EntityManagerInterface
+            {
+                return $this->entityManager;
+            }
+
+            protected function getPdoFromDatabaseAccessId(
+                int $connectionId,
+                EntityManagerInterface $entityManager
+            ): PDO {
+                return $this->pdo;
+            }
+
+            protected function getEntry(
+                PDO $pdo,
+                int $connectionId,
+                string $databaseName,
+                string $tableName,
+                int $entryId,
+                EntityManagerInterface $entityManager
+            ): object {
+                $this->requestedEntry = [$databaseName, $tableName];
+                return (object) ['id' => $entryId];
+            }
+        };
+        $tester = new CommandTester($command);
+        $tester->setInputs([$databaseSelection, $tableSelection, 'no']);
+
+        $tester->execute([
+            '--connection-id' => '42',
+            '--entry-id' => '7',
+        ]);
+
+        self::assertSame(Command::SUCCESS, $tester->getStatusCode());
+        self::assertSame(['app', 'users'], $command->requestedEntry);
+        self::assertStringContainsString(
+            'Pick a database number or enter the database name:',
+            $tester->getDisplay()
+        );
+        self::assertStringContainsString(
+            'Pick a table number or enter the table name:',
+            $tester->getDisplay()
+        );
+    }
+
+    public static function interactiveSelections(): array
+    {
+        return [
+            'numbers' => ['1', '2'],
+            'names' => ['app', 'users'],
+        ];
+    }
+
     public function testExecuteDisplaysEntryFieldsInATable(): void
     {
         $entityManager = $this->createStub(EntityManagerInterface::class);
