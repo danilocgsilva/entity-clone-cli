@@ -80,9 +80,19 @@ class GetEntryCommand extends BaseCommand
                 $foreignKeysOnly = $io->confirm('Display only foreign-key fields?', false);
             }
 
+            $foreignKeys = $this->getTableForeignKeys($pdo, $databaseName, $tableName);
+            $foreignKeyTables = [];
+            foreach ($foreignKeys as $foreignKey) {
+                $referencedDatabase = $foreignKey['referenced_database_name'] ?? $databaseName;
+                $referencedTable = $foreignKey['referenced_table_name'];
+                if ($referencedDatabase !== $databaseName) {
+                    $referencedTable = $referencedDatabase . '.' . $referencedTable;
+                }
+                $foreignKeyTables[$foreignKey['column_name']][] = $referencedTable;
+            }
+
             if ($foreignKeysOnly) {
-                $foreignKeys = $this->getTableForeignKeys($pdo, $databaseName, $tableName);
-                $foreignKeyFields = array_column($foreignKeys, 'column_name');
+                $foreignKeyFields = array_keys($foreignKeyTables);
                 $properties = array_intersect_key($properties, array_flip($foreignKeyFields));
 
                 if (empty($properties)) {
@@ -114,10 +124,15 @@ class GetEntryCommand extends BaseCommand
 
             $rows = [];
             foreach ($properties as $field => $value) {
-                $rows[] = [$field, $this->formatValue($value)];
+                $referencedTables = array_unique($foreignKeyTables[$field] ?? []);
+                $rows[] = [
+                    $field,
+                    $this->formatValue($value),
+                    implode(', ', $referencedTables),
+                ];
             }
 
-            $io->table(['Field', 'Value'], $rows);
+            $io->table(['Field', 'Value', 'Referenced Table'], $rows);
             $this->writeReplayCommand(
                 $io,
                 $connectionId,

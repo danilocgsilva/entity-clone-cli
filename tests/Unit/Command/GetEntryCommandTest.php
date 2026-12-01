@@ -76,6 +76,11 @@ class GetEntryCommandTest extends TestCase
                 $this->requestedEntry = [$databaseName, $tableName];
                 return (object) ['id' => $entryId];
             }
+
+            protected function getTableForeignKeys(PDO $pdo, string $databaseName, string $tableName): array
+            {
+                return [];
+            }
         };
         $tester = new CommandTester($command);
         $tester->setInputs([$databaseSelection, $tableSelection, 'no']);
@@ -147,7 +152,18 @@ class GetEntryCommandTest extends TestCase
                     'name' => 'Ada',
                     'active' => true,
                     'deleted_at' => null,
+                    'owner_id' => 17,
                 ];
+            }
+
+            protected function getTableForeignKeys(PDO $pdo, string $databaseName, string $tableName): array
+            {
+                return [[
+                    'column_name' => 'owner_id',
+                    'referenced_database_name' => 'identity',
+                    'referenced_table_name' => 'users',
+                    'referenced_column_name' => 'id',
+                ]];
             }
         };
         $tester = new CommandTester($command);
@@ -164,6 +180,8 @@ class GetEntryCommandTest extends TestCase
         self::assertSame([42, 'app', 'users', 7], $command->requestedEntry);
         self::assertStringContainsString('Field', $tester->getDisplay());
         self::assertStringContainsString('Value', $tester->getDisplay());
+        self::assertStringContainsString('Referenced Table', $tester->getDisplay());
+        self::assertMatchesRegularExpression('/owner_id\s+17\s+identity\.users/', $tester->getDisplay());
         self::assertStringContainsString('Display only foreign-key fields?', $tester->getDisplay());
         self::assertStringContainsString('Ada', $tester->getDisplay());
         self::assertStringContainsString('true', $tester->getDisplay());
@@ -180,7 +198,12 @@ class GetEntryCommandTest extends TestCase
         $entityManager = $this->createStub(EntityManagerInterface::class);
         $pdo = $this->createStub(PDO::class);
         $command = new class($entityManager, $pdo) extends GetEntryCommand {
-            public array $foreignKeys = [['column_name' => 'user_id']];
+            public array $foreignKeys = [[
+                'column_name' => 'user_id',
+                'referenced_database_name' => 'app',
+                'referenced_table_name' => 'users',
+                'referenced_column_name' => 'id',
+            ]];
 
             public function __construct(
                 private EntityManagerInterface $entityManager,
