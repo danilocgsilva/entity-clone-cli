@@ -16,6 +16,7 @@ use Danilocgsilva\EntityCloneCli\Command\DataCollectors\CloneRecordDataCollector
 use Danilocgsilva\EntityCloneCli\DatabaseConnectionLister;
 use Doctrine\ORM\EntityManagerInterface;
 use Exception;
+use PDO;
 
 #[AsCommand(
     name: 'app:clone-record',
@@ -82,11 +83,19 @@ class CloneRecordCommand extends BaseCommand
                 return Command::FAILURE;
             }
 
-            $sourceDatabaseName = $data['sourceDatabaseName'];
-            $tableName = $data['tableName'];
-            $recordId = $data['recordId'];
-            $sourceConnectionId = $data['sourceConnectionId'];
-            $targetConnectionId = $data['targetConnectionId'];
+            // $sourceDatabaseName = $data['sourceDatabaseName'];
+            // $tableName = $data['tableName'];
+            // $recordId = $data['recordId'];
+            // $sourceConnectionId = $data['sourceConnectionId'];
+            // $targetConnectionId = $data['targetConnectionId'];
+
+            [$sourceDatabaseName, $tableName, $recordId, $sourceConnectionId, $targetConnectionId] = [
+                $data['sourceDatabaseName'],
+                $data['tableName'],
+                $data['recordId'],
+                $data['sourceConnectionId'],
+                $data['targetConnectionId']
+            ];
 
             $sourcePdo = $this->getPdoFromDatabaseAccessId($sourceConnectionId, $em);
             $targetPdo = $this->getPdoFromDatabaseAccessId($targetConnectionId, $em);
@@ -115,15 +124,14 @@ class CloneRecordCommand extends BaseCommand
                 return Command::FAILURE;
             }
 
-            $success = $this->cloneRecordSecure($sourcePdo, $targetPdo, $tableName, $recordId);
+            $warning = $this->cloneRecordSecure($sourcePdo, $targetPdo, $tableName, $recordId);
 
-            if ($success) {
-                $io->success("Record with ID {$recordId} cloned successfully from table '{$tableName}'");
-                return Command::SUCCESS;
-            } else {
-                $io->error('Failed to clone record');
-                return Command::FAILURE;
+            if ($warning !== '') {
+                $io->warning($warning);
             }
+
+            $io->success("Record with ID {$recordId} cloned successfully from table '{$tableName}'");
+            return Command::SUCCESS;
 
         } catch (Exception $e) {
             $io->error('Error cloning record: ' . $e->getMessage());
@@ -136,22 +144,22 @@ class CloneRecordCommand extends BaseCommand
         return new CloneRecordDataCollector($input, $io, $em);
     }
 
-    protected function getPdoFromDatabaseAccessId(int $id, EntityManagerInterface $em): \PDO
+    protected function getPdoFromDatabaseAccessId(int $id, EntityManagerInterface $em): PDO
     {
         return Helpers::createPdoFromDatabaseAccessId($id, $em);
     }
 
-    protected function listDatabases(\PDO $pdo, bool $excludeSystem): array
+    protected function listDatabases(PDO $pdo, bool $excludeSystem): array
     {
         return (new Domain($pdo))->listDatabases($excludeSystem);
     }
 
-    protected function listTables(\PDO $pdo, string $database): array
+    protected function listTables(PDO $pdo, string $database): array
     {
         return (new Domain($pdo))->listTables($database);
     }
 
-    protected function cloneRecordSecure(\PDO $source, \PDO $target, string $table, string|int $id): bool
+    protected function cloneRecordSecure(PDO $source, PDO $target, string $table, string|int $id): string
     {
         return (new Domain($source))->cloneRecordSecure(new Domain($target), $table, (int) $id);
     }

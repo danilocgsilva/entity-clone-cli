@@ -14,6 +14,7 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Component\Console\Tester\CommandTester;
+use PDO;
 
 class CloneRecordCommandTest extends TestCase
 {
@@ -49,8 +50,8 @@ class CloneRecordCommandTest extends TestCase
 
     public function testExecuteHappyPath(): void
     {
-        $sourcePdo = $this->createMock(\PDO::class);
-        $targetPdo = $this->createMock(\PDO::class);
+        $sourcePdo = $this->createMock(PDO::class);
+        $targetPdo = $this->createMock(PDO::class);
 
         $dbAccess1 = new DatabaseAccess();
         $dbAccess1->setId(1);
@@ -81,35 +82,36 @@ class CloneRecordCommandTest extends TestCase
             public function __construct(
                 DatabaseConnectionLister $connectionLister,
                 EntityManagerInterface $em,
-                private \PDO $sourcePdo,
-                private \PDO $targetPdo,
+                private PDO $sourcePdo,
+                private PDO $targetPdo,
             ) {
                 parent::__construct($connectionLister, $em);
             }
 
-            protected function getPdoFromDatabaseAccessId(int $id, EntityManagerInterface $em): \PDO
+            protected function getPdoFromDatabaseAccessId(int $id, EntityManagerInterface $em): PDO
             {
                 return $id === 1 ? $this->sourcePdo : $this->targetPdo;
             }
 
-            protected function listDatabases(\PDO $pdo, bool $excludeSystem): array
+            protected function listDatabases(PDO $pdo, bool $excludeSystem): array
             {
                 return ['db_src'];
             }
 
-            protected function listTables(\PDO $pdo, string $database): array
+            protected function listTables(PDO $pdo, string $database): array
             {
                 $this->listedDatabases[$pdo === $this->sourcePdo ? 'source' : 'target'] = $database;
                 return ['users'];
             }
 
-            protected function cloneRecordSecure(\PDO $source, \PDO $target, string $table, string|int $id): bool
+            protected function cloneRecordSecure(PDO $source, PDO $target, string $table, string|int $id): string
             {
                 $this->clonedTableName = $table;
-                return true;
+                return $this->cloneWarning;
             }
 
             public ?string $clonedTableName = null;
+            public string $cloneWarning = '';
             public array $listedDatabases = [];
 
             protected function makeDataCollector(InputInterface $input, SymfonyStyle $io, EntityManagerInterface $em): CloneRecordDataCollector
@@ -122,23 +124,29 @@ class CloneRecordCommandTest extends TestCase
                         InputInterface $input,
                         SymfonyStyle $io,
                         EntityManagerInterface $em,
-                        private \PDO $sourcePdo,
-                        private \PDO $targetPdo,
+                        private PDO $sourcePdo,
+                        private PDO $targetPdo,
                     ) {
                         parent::__construct($input, $io, $em);
                     }
 
-                    protected function createPdoFromDatabaseConnectionEntity(DatabaseAccess $dbAccess): \PDO
+                    public function collect(): ?array
+                    {
+                        $data = parent::collect();
+                        return $data === null ? null : array_values($data);
+                    }
+
+                    protected function createPdoFromDatabaseConnectionEntity(DatabaseAccess $dbAccess): PDO
                     {
                         return $dbAccess->getId() === 1 ? $this->sourcePdo : $this->targetPdo;
                     }
 
-                    protected function listDatabases(\PDO $pdo, bool $excludeSystem): array
+                    protected function listDatabases(PDO $pdo, bool $excludeSystem): array
                     {
                         return ['db_src'];
                     }
 
-                    protected function listTables(\PDO $pdo, string $databaseName): array
+                    protected function listTables(PDO $pdo, string $databaseName): array
                     {
                         return ['users', 'accounts'];
                     }
@@ -173,5 +181,16 @@ class CloneRecordCommandTest extends TestCase
         $this->assertStringContainsString('accounts', $output);
         $this->assertStringContainsString('users', $output);
         $this->assertStringContainsString('Record with ID 42 cloned successfully', $output);
+
+        $command->cloneWarning = 'Warning: Source fields missing from the target table were omitted: email';
+        $tester->setInputs(['1', '2', '1', '2']);
+        $tester->execute([
+            '--record-id' => '42',
+        ]);
+
+        $this->assertSame(0, $tester->getStatusCode());
+        $this->assertStringContainsString('[WARNING]', $tester->getDisplay());
+        $this->assertStringContainsString('Source fields missing from the target table', $tester->getDisplay());
+        $this->assertStringContainsString('email', $tester->getDisplay());
     }
 }
