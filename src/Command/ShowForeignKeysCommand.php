@@ -48,31 +48,48 @@ class ShowForeignKeysCommand extends BaseCommand
 
             if (empty($foreignKeys)) {
                 $io->info("No foreign keys found for table '{$tableName}' in database '{$databaseName}'");
-                return Command::SUCCESS;
+            } else {
+                $io->section("Foreign Keys for table '{$tableName}'");
+
+                $tableRows = [];
+                foreach ($foreignKeys as $foreignKey) {
+                    $tableRows[] = [
+                        $foreignKey['column_name'],
+                        $foreignKey['referenced_table_name'],
+                        $foreignKey['referenced_column_name']
+                    ];
+                }
+
+                $io->table(
+                    ['Column Name', 'Referenced Table', 'Referenced Column'],
+                    $tableRows
+                );
             }
 
-            $io->section("Foreign Keys for table '{$tableName}'");
-            
-            $tableRows = [];
-            foreach ($foreignKeys as $foreignKey) {
-                $tableRows[] = [
-                    $foreignKey['column_name'],
-                    $foreignKey['referenced_table_name'],
-                    $foreignKey['referenced_column_name']
-                ];
-            }
-            
-            $io->table(
-                ['Column Name', 'Referenced Table', 'Referenced Column'],
-                $tableRows
-            );
-
+            $this->writeReplayCommand($io, $connectionId, $databaseName, $tableName);
         } catch (\Exception $e) {
             $io->error('Error retrieving foreign keys: ' . $e->getMessage());
             return Command::FAILURE;
         }
 
         return Command::SUCCESS;
+    }
+
+    private function writeReplayCommand(
+        SymfonyStyle $io,
+        int $connectionId,
+        string $databaseName,
+        string $tableName
+    ): void {
+        $command = sprintf(
+            'php bin/console app:show-foreign-keys --connection-id=%s --database-name=%s --table-name=%s --no-interaction',
+            escapeshellarg((string) $connectionId),
+            escapeshellarg($databaseName),
+            escapeshellarg($tableName)
+        );
+
+        $io->section('To repeat this command, run:');
+        $io->writeln($command);
     }
 
     private function initializeOptions(

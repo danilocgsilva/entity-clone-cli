@@ -49,6 +49,62 @@ class CloneRecordCommandTest extends TestCase
         $this->assertSame(1, $this->tester->getStatusCode());
     }
 
+    public function testExecutePrintsReplayCommandEvenWhenDatabaseValidationFails(): void
+    {
+        $entityManager = $this->createStub(EntityManagerInterface::class);
+        $pdo = $this->createStub(PDO::class);
+        $command = new class($this->connectionLister, $entityManager, $pdo) extends CloneRecordCommand {
+            public function __construct(
+                DatabaseConnectionLister $connectionLister,
+                EntityManagerInterface $entityManager,
+                private PDO $pdo
+            ) {
+                parent::__construct($connectionLister, $entityManager);
+            }
+
+            protected function makeDataCollector(
+                InputInterface $input,
+                SymfonyStyle $io,
+                EntityManagerInterface $em
+            ): CloneRecordDataCollector {
+                return new class($input, $io, $em) extends CloneRecordDataCollector {
+                    public function collect(): ?array
+                    {
+                        return [
+                            'sourceDatabaseName' => 'source db',
+                            'tableName' => 'users table',
+                            'recordId' => 42,
+                            'sourceConnectionId' => 1,
+                            'targetConnectionId' => 2,
+                        ];
+                    }
+                };
+            }
+
+            protected function getPdoFromDatabaseAccessId(int $id, EntityManagerInterface $em): PDO
+            {
+                return $this->pdo;
+            }
+
+            protected function listDatabases(PDO $pdo, bool $excludeSystem): array
+            {
+                return [];
+            }
+        };
+        $tester = new CommandTester($command);
+
+        $tester->execute([]);
+
+        $this->assertSame(1, $tester->getStatusCode());
+        $this->assertStringContainsString('Source database', $tester->getDisplay());
+        $this->assertStringContainsString(
+            "php bin/console app:clone-record --source-connection-id='1' "
+            . "--target-connection-id='2' --source-database-name='source db' "
+            . "--table-name='users table' --record-id='42' --no-interaction",
+            $tester->getDisplay()
+        );
+    }
+
     #[DataProvider('databaseAndTableSelections')]
     public function testExecuteHappyPath(string $databaseSelection, string $tableSelection): void
     {
@@ -182,6 +238,12 @@ class CloneRecordCommandTest extends TestCase
         $this->assertStringContainsString('accounts', $output);
         $this->assertStringContainsString('users', $output);
         $this->assertStringContainsString('Record with ID 42 cloned successfully', $output);
+        $this->assertStringContainsString(
+            "php bin/console app:clone-record --source-connection-id='1' "
+            . "--target-connection-id='2' --source-database-name='db_src' "
+            . "--table-name='users' --record-id='42' --no-interaction",
+            $output
+        );
 
         $command->cloneWarning = 'Warning: Source fields missing from the target table were omitted: email';
         $tester->setInputs(['1', '2', $databaseSelection, $tableSelection]);

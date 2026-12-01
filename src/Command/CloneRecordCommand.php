@@ -83,12 +83,6 @@ class CloneRecordCommand extends BaseCommand
                 return Command::FAILURE;
             }
 
-            // $sourceDatabaseName = $data['sourceDatabaseName'];
-            // $tableName = $data['tableName'];
-            // $recordId = $data['recordId'];
-            // $sourceConnectionId = $data['sourceConnectionId'];
-            // $targetConnectionId = $data['targetConnectionId'];
-
             [$sourceDatabaseName, $tableName, $recordId, $sourceConnectionId, $targetConnectionId] = [
                 $data['sourceDatabaseName'],
                 $data['tableName'],
@@ -96,6 +90,15 @@ class CloneRecordCommand extends BaseCommand
                 $data['sourceConnectionId'],
                 $data['targetConnectionId']
             ];
+
+            $this->writeReplayCommand(
+                $io,
+                $sourceDatabaseName,
+                $tableName,
+                $recordId,
+                $sourceConnectionId,
+                $targetConnectionId
+            );
 
             $sourcePdo = $this->getPdoFromDatabaseAccessId($sourceConnectionId, $em);
             $targetPdo = $this->getPdoFromDatabaseAccessId($targetConnectionId, $em);
@@ -137,6 +140,28 @@ class CloneRecordCommand extends BaseCommand
             $io->error('Error cloning record: ' . $e->getMessage());
             return Command::FAILURE;
         }
+    }
+
+    private function writeReplayCommand(
+        SymfonyStyle $io,
+        string $sourceDatabaseName,
+        string $tableName,
+        int $recordId,
+        int $sourceConnectionId,
+        int $targetConnectionId
+    ): void {
+        $command = sprintf(
+            'php bin/console app:clone-record --source-connection-id=%s --target-connection-id=%s '
+            . '--source-database-name=%s --table-name=%s --record-id=%s --no-interaction',
+            escapeshellarg((string) $sourceConnectionId),
+            escapeshellarg((string) $targetConnectionId),
+            escapeshellarg($sourceDatabaseName),
+            escapeshellarg($tableName),
+            escapeshellarg((string) $recordId)
+        );
+
+        $io->section('To repeat this command, run:');
+        $io->writeln($command);
     }
 
     protected function makeDataCollector(InputInterface $input, SymfonyStyle $io, EntityManagerInterface $em): CloneRecordDataCollector

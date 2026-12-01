@@ -137,6 +137,11 @@ class ShowForeignKeysCommandTest extends TestCase
             "No foreign keys found for table '{$expectedTable}' in database '{$expectedDatabase}'",
             $output
         );
+        $this->assertStringContainsString(
+            "php bin/console app:show-foreign-keys --connection-id='17' "
+            . "--database-name='{$expectedDatabase}' --table-name='{$expectedTable}' --no-interaction",
+            $output
+        );
     }
 
     public static function optionSelections(): array
