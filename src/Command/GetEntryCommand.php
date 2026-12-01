@@ -87,12 +87,28 @@ class GetEntryCommand extends BaseCommand
 
                 if (empty($properties)) {
                     $io->info("No foreign-key fields found for table '{$tableName}' in database '{$databaseName}'.");
+                    $this->writeReplayCommand(
+                        $io,
+                        $connectionId,
+                        $databaseName,
+                        $tableName,
+                        $validatedEntryId,
+                        $foreignKeysOnly
+                    );
                     return Command::SUCCESS;
                 }
             }
 
             if (empty($properties)) {
                 $io->info('The entry has no fields to display.');
+                $this->writeReplayCommand(
+                    $io,
+                    $connectionId,
+                    $databaseName,
+                    $tableName,
+                    $validatedEntryId,
+                    $foreignKeysOnly
+                );
                 return Command::SUCCESS;
             }
 
@@ -102,12 +118,44 @@ class GetEntryCommand extends BaseCommand
             }
 
             $io->table(['Field', 'Value'], $rows);
+            $this->writeReplayCommand(
+                $io,
+                $connectionId,
+                $databaseName,
+                $tableName,
+                $validatedEntryId,
+                $foreignKeysOnly
+            );
         } catch (\Exception $e) {
             $io->error('Error retrieving database entry: ' . $e->getMessage());
             return Command::FAILURE;
         }
 
         return Command::SUCCESS;
+    }
+
+    private function writeReplayCommand(
+        SymfonyStyle $io,
+        int $connectionId,
+        string $databaseName,
+        string $tableName,
+        int $entryId,
+        bool $foreignKeysOnly
+    ): void {
+        $command = sprintf(
+            'php bin/console app:get-entry --connection-id=%s --database-name=%s --table-name=%s --entry-id=%s',
+            escapeshellarg((string) $connectionId),
+            escapeshellarg($databaseName),
+            escapeshellarg($tableName),
+            escapeshellarg((string) $entryId)
+        );
+        if ($foreignKeysOnly) {
+            $command .= ' --foreign-keys-only';
+        }
+        $command .= ' --no-interaction';
+
+        $io->section('To repeat this command, run:');
+        $io->writeln($command);
     }
 
     protected function getPdoFromDatabaseAccessId(

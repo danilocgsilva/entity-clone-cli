@@ -10,6 +10,7 @@ use Danilocgsilva\EntityCloneCli\DatabaseConnectionLister;
 use Danilocgsilva\EntityClone\Entities\DatabaseAccess;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\EntityRepository;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
@@ -48,7 +49,8 @@ class CloneRecordCommandTest extends TestCase
         $this->assertSame(1, $this->tester->getStatusCode());
     }
 
-    public function testExecuteHappyPath(): void
+    #[DataProvider('databaseAndTableSelections')]
+    public function testExecuteHappyPath(string $databaseSelection, string $tableSelection): void
     {
         $sourcePdo = $this->createMock(PDO::class);
         $targetPdo = $this->createMock(PDO::class);
@@ -132,8 +134,7 @@ class CloneRecordCommandTest extends TestCase
 
                     public function collect(): ?array
                     {
-                        $data = parent::collect();
-                        return $data === null ? null : array_values($data);
+                        return parent::collect();
                     }
 
                     protected function createPdoFromDatabaseConnectionEntity(DatabaseAccess $dbAccess): PDO
@@ -155,7 +156,7 @@ class CloneRecordCommandTest extends TestCase
         };
 
         $tester = new CommandTester($command);
-        $tester->setInputs(['1', '2', '1', '2']);
+        $tester->setInputs(['1', '2', $databaseSelection, $tableSelection]);
         $tester->execute([
             '--record-id'            => '42',
         ]);
@@ -183,7 +184,7 @@ class CloneRecordCommandTest extends TestCase
         $this->assertStringContainsString('Record with ID 42 cloned successfully', $output);
 
         $command->cloneWarning = 'Warning: Source fields missing from the target table were omitted: email';
-        $tester->setInputs(['1', '2', '1', '2']);
+        $tester->setInputs(['1', '2', $databaseSelection, $tableSelection]);
         $tester->execute([
             '--record-id' => '42',
         ]);
@@ -192,5 +193,13 @@ class CloneRecordCommandTest extends TestCase
         $this->assertStringContainsString('[WARNING]', $tester->getDisplay());
         $this->assertStringContainsString('Source fields missing from the target table', $tester->getDisplay());
         $this->assertStringContainsString('email', $tester->getDisplay());
+    }
+
+    public static function databaseAndTableSelections(): array
+    {
+        return [
+            'numbers' => ['1', '2'],
+            'names' => ['db_src', 'users'],
+        ];
     }
 }

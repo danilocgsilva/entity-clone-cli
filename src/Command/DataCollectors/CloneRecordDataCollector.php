@@ -43,14 +43,14 @@ class CloneRecordDataCollector extends BaseDataCollector
 
             $sourceDatabaseName = $this->selectDatabase(
                 'source-database-name',
-                'Select the source database number:',
+                'Select the source database number or enter the database name:',
                 $sourceConnection
             );
             if (!$sourceDatabaseName) return null;
 
             $tableName = $this->selectTable(
                 'table-name',
-                'Select the table number to clone a record from:',
+                'Select the table number or enter the table name to clone a record from:',
                 $sourceConnection,
                 $sourceDatabaseName
             );
@@ -151,13 +151,7 @@ class CloneRecordDataCollector extends BaseDataCollector
             )
         );
 
-        $pick = (int) $this->io->ask($question);
-        if ($pick < 1 || $pick > count($databases)) {
-            $this->io->error('Invalid database selection.');
-            return null;
-        }
-
-        return $databases[$pick - 1];
+        return $this->selectListedValue($question, $databases, 'Invalid database selection.');
     }
 
     private function selectTable(
@@ -194,13 +188,28 @@ class CloneRecordDataCollector extends BaseDataCollector
             )
         );
 
-        $pick = (int) $this->io->ask($question);
-        if ($pick < 1 || $pick > count($tables)) {
-            $this->io->error('Invalid table selection.');
+        return $this->selectListedValue($question, $tables, 'Invalid table selection.');
+    }
+
+    private function selectListedValue(string $question, array $values, string $errorMessage): ?string
+    {
+        $selection = trim((string) $this->io->ask($question));
+        if (in_array($selection, $values, true)) {
+            return $selection;
+        }
+
+        if (!ctype_digit($selection)) {
+            $this->io->error($errorMessage);
             return null;
         }
 
-        return $tables[$pick - 1];
+        $pick = (int) $selection;
+        if ($pick < 1 || $pick > count($values)) {
+            $this->io->error($errorMessage);
+            return null;
+        }
+
+        return $values[$pick - 1];
     }
 
     protected function createPdoFromDatabaseConnectionEntity(DatabaseAccess $dbAccess): \PDO

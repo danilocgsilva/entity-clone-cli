@@ -168,6 +168,11 @@ class GetEntryCommandTest extends TestCase
         self::assertStringContainsString('Ada', $tester->getDisplay());
         self::assertStringContainsString('true', $tester->getDisplay());
         self::assertStringContainsString('NULL', $tester->getDisplay());
+        self::assertStringContainsString(
+            "php bin/console app:get-entry --connection-id='42' --database-name='app' "
+            . "--table-name='users' --entry-id='7' --no-interaction",
+            $tester->getDisplay()
+        );
     }
 
     public function testExecuteCanDisplayOnlyForeignKeyFields(): void
@@ -232,6 +237,10 @@ class GetEntryCommandTest extends TestCase
         self::assertStringContainsString('17', $tester->getDisplay());
         self::assertStringNotContainsString('display_name', $tester->getDisplay());
         self::assertStringNotContainsString('Ada', $tester->getDisplay());
+        self::assertStringContainsString(
+            "--entry-id='7' --foreign-keys-only --no-interaction",
+            $tester->getDisplay()
+        );
 
         $optionsWithoutFlag = array_diff_key($options, ['--foreign-keys-only' => true]);
         $tester->setInputs(['yes']);
