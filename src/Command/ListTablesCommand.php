@@ -16,7 +16,7 @@ use Danilocgsilva\EntityCloneCli\Helpers;
 use Doctrine\ORM\EntityManagerInterface;
 
 #[AsCommand(
-    name: 'app:list-tables',
+    name: 'anatomy:list-tables',
     description: 'List all tables from a database.'
 )]
 class ListTablesCommand extends BaseCommand

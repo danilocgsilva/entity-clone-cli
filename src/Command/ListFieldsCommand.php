@@ -15,7 +15,7 @@ use Danilocgsilva\EntityClone\EntityManagerFactory;
 use Danilocgsilva\EntityCloneCli\Helpers;
 
 #[AsCommand(
-    name: 'app:list-fields',
+    name: 'anatomy:list-fields',
     description: 'List all fields from a database table.'
 )]
 class ListFieldsCommand extends Command

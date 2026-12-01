@@ -12,6 +12,16 @@ php bin/console app:get-entry --connection-id=1 --database-name=app --table-name
 
 Omit any of the connection, database, table, or entry ID options to enter that value interactively.
 
+## Compare table fields
+
+Use `anatomy:compare-fields` to compare field names and metadata for a common table across two database connections:
+
+```sh
+php bin/console anatomy:compare-fields --connection-id-1=1 --connection-id-2=2 --database-name=app --table-name=users
+```
+
+Omit the database or table option to select from the databases or tables common to both connections.
+
 ## Tests and environment
 
 The environment already awaits to have the properly environment variables to connect to database. The tests is designed to work with real database. So provide the following variables to the environment:
