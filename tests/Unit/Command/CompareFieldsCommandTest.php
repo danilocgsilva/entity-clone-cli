@@ -55,15 +55,37 @@ class CompareFieldsCommandTest extends TestCase
         ];
 
         $displayComparison = new \ReflectionMethod($command, 'displayComparison');
-        $displayComparison->invoke($command, $io, $fields1, $fields2, 'app', 'users');
+        $displayComparison->invoke(
+            $command,
+            $io,
+            $fields1,
+            $fields2,
+            'app',
+            'users',
+            'Source database',
+            'Target database'
+        );
         $display = $output->fetch();
 
-        $this->assertStringContainsString('Fields in connection 1: 3', $display);
-        $this->assertStringContainsString('Fields in connection 2: 3', $display);
+        $this->assertStringContainsString('(1) Connection: Source database', $display);
+        $this->assertStringContainsString('(2) Connection: Target database', $display);
+        $this->assertStringContainsString('Fields in connection 1 [Source database]: 3', $display);
+        $this->assertStringContainsString('Fields in connection 2 [Target database]: 3', $display);
         $this->assertStringContainsString('Identical fields: 1', $display);
+        $this->assertStringContainsString(
+            'Fields existing in connection 1 [Source database] but not in connection 2 [Target database]:',
+            $display
+        );
+        $this->assertStringContainsString(
+            'Fields existing in connection 2 [Target database] but not in connection 1 [Source database]:',
+            $display
+        );
         $this->assertStringContainsString('legacy', $display);
         $this->assertStringContainsString('created_at', $display);
-        $this->assertStringContainsString("Type (connection 1: 'varchar(10)', connection 2: 'varchar(20)')", $display);
+        $this->assertStringContainsString(
+            "Type (connection 1 [Source database]: 'varchar(10)', connection 2 [Target database]: 'varchar(20)')",
+            $display
+        );
     }
 
     private function field(

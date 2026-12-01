@@ -83,7 +83,15 @@ class CompareFieldsCommand extends BaseCommand
             $fields1 = $this->indexFields($domain1->getFieldsFromTable($qualifiedTable));
             $fields2 = $this->indexFields($domain2->getFieldsFromTable($qualifiedTable));
 
-            $this->displayComparison($io, $fields1, $fields2, $databaseName, $tableName);
+            $this->displayComparison(
+                $io,
+                $fields1,
+                $fields2,
+                $databaseName,
+                $tableName,
+                $access1->getName(),
+                $access2->getName()
+            );
         } catch (\Exception $e) {
             $io->error('Error comparing table fields: ' . $e->getMessage());
             return Command::FAILURE;
@@ -150,7 +158,9 @@ class CompareFieldsCommand extends BaseCommand
         array $fields1,
         array $fields2,
         string $databaseName,
-        string $tableName
+        string $tableName,
+        string $connectionName1,
+        string $connectionName2
     ): void {
         $fieldNames = array_unique(array_merge(array_keys($fields1), array_keys($fields2)));
         sort($fieldNames);
@@ -180,6 +190,8 @@ class CompareFieldsCommand extends BaseCommand
         }
 
         $io->section("Field comparison for '{$databaseName}.{$tableName}'");
+        $io->text("(1) Connection: {$connectionName1}");
+        $io->text("(2) Connection: {$connectionName2}");
         $io->table(
             [
                 'Field',
@@ -190,7 +202,7 @@ class CompareFieldsCommand extends BaseCommand
             $rows
         );
 
-        $this->displaySummary($io, $fields1, $fields2);
+        $this->displaySummary($io, $fields1, $fields2, $connectionName1, $connectionName2);
     }
 
     private function fieldStatus(?Field $field1, ?Field $field2): string
@@ -209,8 +221,13 @@ class CompareFieldsCommand extends BaseCommand
      * @param array<string, Field> $fields1
      * @param array<string, Field> $fields2
      */
-    private function displaySummary(SymfonyStyle $io, array $fields1, array $fields2): void
-    {
+    private function displaySummary(
+        SymfonyStyle $io,
+        array $fields1,
+        array $fields2,
+        string $connectionName1,
+        string $connectionName2
+    ): void {
         $onlyInFirst = array_values(array_diff(array_keys($fields1), array_keys($fields2)));
         $onlyInSecond = array_values(array_diff(array_keys($fields2), array_keys($fields1)));
         $sharedFields = array_intersect_key($fields1, $fields2);
@@ -218,7 +235,12 @@ class CompareFieldsCommand extends BaseCommand
         $differences = [];
 
         foreach ($sharedFields as $fieldName => $field1) {
-            $fieldDifferences = $this->fieldDifferences($field1, $fields2[$fieldName]);
+            $fieldDifferences = $this->fieldDifferences(
+                $field1,
+                $fields2[$fieldName],
+                $connectionName1,
+                $connectionName2
+            );
             if ($fieldDifferences === []) {
                 $identicalCount++;
                 continue;
@@ -228,25 +250,33 @@ class CompareFieldsCommand extends BaseCommand
         }
 
         foreach ($onlyInFirst as $fieldName) {
-            $differences[] = "{$fieldName}: exists only in connection 1";
+            $differences[] = "{$fieldName}: exists only in connection 1 [{$connectionName1}]";
         }
         foreach ($onlyInSecond as $fieldName) {
-            $differences[] = "{$fieldName}: exists only in connection 2";
+            $differences[] = "{$fieldName}: exists only in connection 2 [{$connectionName2}]";
         }
 
         $io->section('Summary');
-        $io->writeln(sprintf('Fields in connection 1: %d', count($fields1)));
-        $io->writeln(sprintf('Fields in connection 2: %d', count($fields2)));
+        $io->writeln(sprintf('Fields in connection 1 [%s]: %d', $connectionName1, count($fields1)));
+        $io->writeln(sprintf('Fields in connection 2 [%s]: %d', $connectionName2, count($fields2)));
         $io->writeln(sprintf('Identical fields: %d', $identicalCount));
 
-        $io->text('Fields existing in connection 1 but not in connection 2:');
+        $io->text(sprintf(
+            'Fields existing in connection 1 [%s] but not in connection 2 [%s]:',
+            $connectionName1,
+            $connectionName2
+        ));
         if ($onlyInFirst === []) {
             $io->text('None');
         } else {
             $io->listing($onlyInFirst);
         }
 
-        $io->text('Fields existing in connection 2 but not in connection 1:');
+        $io->text(sprintf(
+            'Fields existing in connection 2 [%s] but not in connection 1 [%s]:',
+            $connectionName2,
+            $connectionName1
+        ));
         if ($onlyInSecond === []) {
             $io->text('None');
         } else {
@@ -264,8 +294,12 @@ class CompareFieldsCommand extends BaseCommand
     /**
      * @return string[]
      */
-    private function fieldDifferences(Field $field1, Field $field2): array
-    {
+    private function fieldDifferences(
+        Field $field1,
+        Field $field2,
+        string $connectionName1 = 'connection 1',
+        string $connectionName2 = 'connection 2'
+    ): array {
         $metadata1 = [
             'Type' => $field1->type,
             'Null' => $field1->null ? 'YES' : 'NO',
@@ -290,9 +324,11 @@ class CompareFieldsCommand extends BaseCommand
             $value2 = $metadata2[$attribute];
             if ($value1 !== $value2) {
                 $differences[] = sprintf(
-                    '%s (connection 1: %s, connection 2: %s)',
+                    '%s (connection 1 [%s]: %s, connection 2 [%s]: %s)',
                     $attribute,
+                    $connectionName1,
                     $this->formatMetadataValue($value1),
+                    $connectionName2,
                     $this->formatMetadataValue($value2)
                 );
             }
