@@ -26,7 +26,13 @@ class GetEntryCommand extends BaseCommand
             ->addOption('connection-id', 'c', InputOption::VALUE_REQUIRED, 'Database connection ID')
             ->addOption('database-name', 'd', InputOption::VALUE_REQUIRED, 'Database name')
             ->addOption('table-name', 't', InputOption::VALUE_REQUIRED, 'Table name')
-            ->addOption('entry-id', 'i', InputOption::VALUE_REQUIRED, 'Entry ID');
+            ->addOption('entry-id', 'i', InputOption::VALUE_REQUIRED, 'Entry ID')
+            ->addOption(
+                'foreign-keys-only',
+                null,
+                InputOption::VALUE_NONE,
+                'Display only foreign-key fields'
+            );
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
@@ -69,6 +75,22 @@ class GetEntryCommand extends BaseCommand
             );
             $properties = get_object_vars($entry);
 
+            $foreignKeysOnly = (bool) $input->getOption('foreign-keys-only');
+            if (!$input->hasParameterOption('--foreign-keys-only')) {
+                $foreignKeysOnly = $io->confirm('Display only foreign-key fields?', false);
+            }
+
+            if ($foreignKeysOnly) {
+                $foreignKeys = $this->getTableForeignKeys($pdo, $databaseName, $tableName);
+                $foreignKeyFields = array_column($foreignKeys, 'column_name');
+                $properties = array_intersect_key($properties, array_flip($foreignKeyFields));
+
+                if (empty($properties)) {
+                    $io->info("No foreign-key fields found for table '{$tableName}' in database '{$databaseName}'.");
+                    return Command::SUCCESS;
+                }
+            }
+
             if (empty($properties)) {
                 $io->info('The entry has no fields to display.');
                 return Command::SUCCESS;
@@ -110,6 +132,11 @@ class GetEntryCommand extends BaseCommand
             $entryId,
             $entityManager
         );
+    }
+
+    protected function getTableForeignKeys(\PDO $pdo, string $databaseName, string $tableName): array
+    {
+        return (new Domain($pdo))->getTableForeignKeys($databaseName, $tableName);
     }
 
     private function formatValue(mixed $value): string
