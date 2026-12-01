@@ -26,7 +26,8 @@ use Danilocgsilva\EntityCloneCli\Command\{
     CreateDatabaseCommand,
     ListDatabaseSizesCommand,
     ListTableEntryCountsCommand,
-    ListTableSizesCommand
+    ListTableSizesCommand,
+    GetEntryCommand
 };
 
 $application = new Application('My CLI App', '1.0.0');
@@ -54,7 +55,8 @@ $application->addCommands([
     new CreateDatabaseCommand(),
     new ListDatabaseSizesCommand($databaseConnectionLister),
     new ListTableEntryCountsCommand($databaseConnectionLister),
-    new ListTableSizesCommand($databaseConnectionLister)
+    new ListTableSizesCommand($databaseConnectionLister),
+    new GetEntryCommand()
 ]);
 
 $application->run();

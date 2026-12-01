@@ -2,6 +2,16 @@
 
 The interface to manipulate data of Entity Clone package: https://github.com/danilocgsilva/entity-clone
 
+## Get a database entry
+
+Use `app:get-entry` to retrieve a row by its ID and display its fields in a terminal table:
+
+```sh
+php bin/console app:get-entry --connection-id=1 --database-name=app --table-name=users --entry-id=42
+```
+
+Omit any of the connection, database, table, or entry ID options to enter that value interactively.
+
 ## Tests and environment
 
 The environment already awaits to have the properly environment variables to connect to database. The tests is designed to work with real database. So provide the following variables to the environment:
