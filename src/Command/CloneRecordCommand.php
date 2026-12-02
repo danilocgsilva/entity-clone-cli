@@ -14,6 +14,7 @@ use Danilocgsilva\EntityClone\Domain;
 use Danilocgsilva\EntityCloneCli\Helpers;
 use Danilocgsilva\EntityCloneCli\Command\DataCollectors\CloneRecordDataCollector;
 use Danilocgsilva\EntityCloneCli\DatabaseConnectionLister;
+use Danilocgsilva\EntityClone\Exceptions\ForeignKeyConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use Exception;
 use PDO;
@@ -79,6 +80,8 @@ class CloneRecordCommand extends BaseCommand
     {
         $io = new SymfonyStyle($input, $output);
         $io->title('Clone Database Record');
+        $sourcePdo = null;
+        $targetPdo = null;
 
         try {
             $em = $this->entityManager ?? Helpers::createEntityManager();
@@ -148,6 +151,23 @@ class CloneRecordCommand extends BaseCommand
             $io->success("Record with ID {$recordId} cloned successfully from table '{$tableName}'");
             return Command::SUCCESS;
 
+        } catch (ForeignKeyConstraintViolationException $e) {
+            $io->error('Error cloning record: ' . $e->getMessage());
+            if ($sourcePdo instanceof PDO
+                && $targetPdo instanceof PDO
+                && isset($sourceDatabaseName, $tableName, $recordId)
+            ) {
+                $io->writeln("Check the values of required reference keys. You might need to copy related entries before importing this entry.");
+                $this->displayForeignKeyValues(
+                    $io,
+                    $sourcePdo,
+                    $targetPdo,
+                    $sourceDatabaseName,
+                    $tableName,
+                    $recordId
+                );
+            }
+            return Command::FAILURE;
         } catch (Exception $e) {
             $io->error('Error cloning record: ' . $e->getMessage());
             return Command::FAILURE;
@@ -199,6 +219,82 @@ class CloneRecordCommand extends BaseCommand
     protected function listTables(PDO $pdo, string $database): array
     {
         return (new Domain($pdo))->listTables($database);
+    }
+
+    protected function getEntry(PDO $pdo, string $database, string $table, int $id): array
+    {
+        $quotedDatabase = str_replace('`', '``', $database);
+        $quotedTable = str_replace('`', '``', $table);
+        $statement = $pdo->prepare(
+            "SELECT * FROM `{$quotedDatabase}`.`{$quotedTable}` WHERE `id` = :id LIMIT 1"
+        );
+        $statement->execute([':id' => $id]);
+        $record = $statement->fetch(PDO::FETCH_ASSOC);
+
+        return is_array($record) ? $record : [];
+    }
+
+    protected function getTableForeignKeys(PDO $pdo, string $database, string $table): array
+    {
+        return (new Domain($pdo))->getTableForeignKeys($database, $table);
+    }
+
+    private function displayForeignKeyValues(
+        SymfonyStyle $io,
+        PDO $sourcePdo,
+        PDO $targetPdo,
+        string $database,
+        string $table,
+        int $id
+    ): void {
+        try {
+            $record = $this->getEntry($sourcePdo, $database, $table, $id);
+            $foreignKeys = $this->getTableForeignKeys($targetPdo, $database, $table);
+            $foreignKeyTables = [];
+
+            foreach ($foreignKeys as $foreignKey) {
+                $referencedDatabase = $foreignKey['referenced_database_name'] ?? $database;
+                $referencedTable = $foreignKey['referenced_table_name'];
+                if ($referencedDatabase !== $database) {
+                    $referencedTable = $referencedDatabase . '.' . $referencedTable;
+                }
+                $foreignKeyTables[$foreignKey['column_name']][] = $referencedTable;
+            }
+
+            $foreignKeyValues = array_intersect_key($record, array_flip(array_keys($foreignKeyTables)));
+            if ($foreignKeyValues === []) {
+                $io->info("No foreign-key values found for table '{$table}' in database '{$database}'.");
+                return;
+            }
+
+            $rows = [];
+            foreach ($foreignKeyValues as $field => $value) {
+                $rows[] = [
+                    $field,
+                    $this->formatValue($value),
+                    implode(', ', array_unique($foreignKeyTables[$field]))
+                ];
+            }
+
+            $io->table(['Field', 'Value', 'Referenced Table'], $rows);
+        } catch (\Throwable $e) {
+            $io->warning('Unable to retrieve foreign-key values: ' . $e->getMessage());
+        }
+    }
+
+    private function formatValue(mixed $value): string
+    {
+        if ($value === null) {
+            return 'NULL';
+        }
+        if (is_bool($value)) {
+            return $value ? 'true' : 'false';
+        }
+        if (is_scalar($value) || $value instanceof \Stringable) {
+            return (string) $value;
+        }
+
+        return json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
     }
 
     protected function cloneRecordSecure(

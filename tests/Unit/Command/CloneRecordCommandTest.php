@@ -7,6 +7,7 @@ namespace Danilocgsilva\EntityCloneCli\Tests\Unit\Command;
 use Danilocgsilva\EntityCloneCli\Command\CloneRecordCommand;
 use Danilocgsilva\EntityCloneCli\Command\DataCollectors\CloneRecordDataCollector;
 use Danilocgsilva\EntityCloneCli\DatabaseConnectionLister;
+use Danilocgsilva\EntityClone\Exceptions\ForeignKeyConstraintViolationException;
 use Danilocgsilva\EntityClone\Entities\DatabaseAccess;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\EntityRepository;
@@ -48,6 +49,93 @@ class CloneRecordCommandTest extends TestCase
     {
         $this->tester->execute([]);
         $this->assertSame(1, $this->tester->getStatusCode());
+    }
+
+    public function testExecuteDisplaysForeignKeyValuesForConstraintViolation(): void
+    {
+        $pdo = $this->createStub(PDO::class);
+        $command = new class($this->connectionLister, $this->entityManager, $pdo) extends CloneRecordCommand {
+            public function __construct(
+                DatabaseConnectionLister $connectionLister,
+                EntityManagerInterface $entityManager,
+                private PDO $pdo
+            ) {
+                parent::__construct($connectionLister, $entityManager);
+            }
+
+            protected function makeDataCollector(
+                InputInterface $input,
+                SymfonyStyle $io,
+                EntityManagerInterface $em
+            ): CloneRecordDataCollector {
+                return new class($input, $io, $em) extends CloneRecordDataCollector {
+                    public function collect(): ?array
+                    {
+                        return [
+                            'sourceDatabaseName' => 'app',
+                            'tableName' => 'child',
+                            'recordId' => 42,
+                            'sourceConnectionId' => 1,
+                            'targetConnectionId' => 2,
+                        ];
+                    }
+                };
+            }
+
+            protected function getPdoFromDatabaseAccessId(int $id, EntityManagerInterface $em): PDO
+            {
+                return $this->pdo;
+            }
+
+            protected function listDatabases(PDO $pdo, bool $excludeSystem): array
+            {
+                return ['app'];
+            }
+
+            protected function listTables(PDO $pdo, string $database): array
+            {
+                return ['child'];
+            }
+
+            protected function getEntry(PDO $pdo, string $database, string $table, int $id): array
+            {
+                return ['id' => $id, 'owner_id' => 17, 'tenant_id' => 5];
+            }
+
+            protected function getTableForeignKeys(PDO $pdo, string $database, string $table): array
+            {
+                return [[
+                    'column_name' => 'owner_id',
+                    'referenced_database_name' => 'identity',
+                    'referenced_table_name' => 'users',
+                ], [
+                    'column_name' => 'tenant_id',
+                    'referenced_database_name' => 'app',
+                    'referenced_table_name' => 'tenants',
+                ]];
+            }
+
+            protected function cloneRecordSecure(
+                PDO $source,
+                PDO $target,
+                string $table,
+                string|int $id,
+                bool $cloneId = false
+            ): string {
+                throw new ForeignKeyConstraintViolationException(
+                    new \PDOException('SQLSTATE[23000]: Integrity constraint violation: 1452')
+                );
+            }
+        };
+        $tester = new CommandTester($command);
+        $tester->setInputs(['no']);
+        $tester->execute([]);
+
+        $this->assertSame(1, $tester->getStatusCode());
+        $this->assertStringContainsString('Integrity constraint violation', $tester->getDisplay());
+        $this->assertStringContainsString('owner_id', $tester->getDisplay());
+        $this->assertMatchesRegularExpression('/owner_id\s+17\s+identity\.users/', $tester->getDisplay());
+        $this->assertMatchesRegularExpression('/tenant_id\s+5\s+tenants/', $tester->getDisplay());
     }
 
     public function testExecutePrintsReplayCommandEvenWhenDatabaseValidationFails(): void
