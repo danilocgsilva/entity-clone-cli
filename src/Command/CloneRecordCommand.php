@@ -66,6 +66,12 @@ class CloneRecordCommand extends BaseCommand
                 'i',
                 InputOption::VALUE_REQUIRED,
                 'ID of the record to clone'
+            )
+            ->addOption(
+                'clone-id',
+                null,
+                InputOption::VALUE_NONE,
+                'Copy the source record ID to the target table'
             );
     }
 
@@ -91,13 +97,19 @@ class CloneRecordCommand extends BaseCommand
                 $data['targetConnectionId']
             ];
 
+            $cloneId = (bool) $input->getOption('clone-id');
+            if (!$input->hasParameterOption('--clone-id')) {
+                $cloneId = $io->confirm('Clone the entry ID to the target table?', false);
+            }
+
             $this->writeReplayCommand(
                 $io,
                 $sourceDatabaseName,
                 $tableName,
                 $recordId,
                 $sourceConnectionId,
-                $targetConnectionId
+                $targetConnectionId,
+                $cloneId
             );
 
             $sourcePdo = $this->getPdoFromDatabaseAccessId($sourceConnectionId, $em);
@@ -127,7 +139,7 @@ class CloneRecordCommand extends BaseCommand
                 return Command::FAILURE;
             }
 
-            $warning = $this->cloneRecordSecure($sourcePdo, $targetPdo, $tableName, $recordId);
+            $warning = $this->cloneRecordSecure($sourcePdo, $targetPdo, $tableName, $recordId, $cloneId);
 
             if ($warning !== '') {
                 $io->warning($warning);
@@ -148,17 +160,22 @@ class CloneRecordCommand extends BaseCommand
         string $tableName,
         int $recordId,
         int $sourceConnectionId,
-        int $targetConnectionId
+        int $targetConnectionId,
+        bool $cloneId
     ): void {
         $command = sprintf(
             'php bin/console app:clone-record --source-connection-id=%s --target-connection-id=%s '
-            . '--source-database-name=%s --table-name=%s --record-id=%s --no-interaction',
+            . '--source-database-name=%s --table-name=%s --record-id=%s',
             escapeshellarg((string) $sourceConnectionId),
             escapeshellarg((string) $targetConnectionId),
             escapeshellarg($sourceDatabaseName),
             escapeshellarg($tableName),
             escapeshellarg((string) $recordId)
         );
+        if ($cloneId) {
+            $command .= ' --clone-id';
+        }
+        $command .= ' --no-interaction';
 
         $io->section('To repeat this command, run:');
         $io->writeln($command);
@@ -184,8 +201,14 @@ class CloneRecordCommand extends BaseCommand
         return (new Domain($pdo))->listTables($database);
     }
 
-    protected function cloneRecordSecure(PDO $source, PDO $target, string $table, string|int $id): string
+    protected function cloneRecordSecure(
+        PDO $source,
+        PDO $target,
+        string $table,
+        string|int $id,
+        bool $cloneId = false
+    ): string
     {
-        return (new Domain($source))->cloneRecordSecure(new Domain($target), $table, (int) $id);
+        return (new Domain($source))->cloneRecordSecure(new Domain($target), $table, (int) $id, $cloneId);
     }
 }

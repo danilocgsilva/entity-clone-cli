@@ -41,6 +41,7 @@ class CloneRecordCommandTest extends TestCase
         $this->assertFalse($definition->hasOption('target-database-name'));
         $this->assertTrue($definition->hasOption('table-name'));
         $this->assertTrue($definition->hasOption('record-id'));
+        $this->assertTrue($definition->hasOption('clone-id'));
     }
 
     public function testExecuteReturnsFailureWhenCollectorReturnsNoData(): void
@@ -92,6 +93,7 @@ class CloneRecordCommandTest extends TestCase
             }
         };
         $tester = new CommandTester($command);
+        $tester->setInputs(['no']);
 
         $tester->execute([]);
 
@@ -105,8 +107,14 @@ class CloneRecordCommandTest extends TestCase
         );
     }
 
-    #[DataProvider('databaseAndTableSelections')]
-    public function testExecuteHappyPath(string $databaseSelection, string $tableSelection): void
+    #[DataProvider('cloneSelections')]
+    public function testExecuteHappyPath(
+        string $databaseSelection,
+        string $tableSelection,
+        ?string $cloneIdAnswer,
+        bool $expectedCloneId,
+        bool $cloneIdOption
+    ): void
     {
         $sourcePdo = $this->createMock(PDO::class);
         $targetPdo = $this->createMock(PDO::class);
@@ -162,13 +170,20 @@ class CloneRecordCommandTest extends TestCase
                 return ['users'];
             }
 
-            protected function cloneRecordSecure(PDO $source, PDO $target, string $table, string|int $id): string
-            {
+            protected function cloneRecordSecure(
+                PDO $source,
+                PDO $target,
+                string $table,
+                string|int $id,
+                bool $cloneId = false
+            ): string {
                 $this->clonedTableName = $table;
+                $this->cloneIdRequested = $cloneId;
                 return $this->cloneWarning;
             }
 
             public ?string $clonedTableName = null;
+            public bool $cloneIdRequested = false;
             public string $cloneWarning = '';
             public array $listedDatabases = [];
 
@@ -212,15 +227,22 @@ class CloneRecordCommandTest extends TestCase
         };
 
         $tester = new CommandTester($command);
-        $tester->setInputs(['1', '2', $databaseSelection, $tableSelection]);
-        $tester->execute([
-            '--record-id'            => '42',
-        ]);
+        $inputs = ['1', '2', $databaseSelection, $tableSelection];
+        if ($cloneIdAnswer !== null) {
+            $inputs[] = $cloneIdAnswer;
+        }
+        $tester->setInputs($inputs);
+        $options = ['--record-id' => '42'];
+        if ($cloneIdOption) {
+            $options['--clone-id'] = true;
+        }
+        $tester->execute($options);
 
         $output = $tester->getDisplay();
 
         $this->assertSame(0, $tester->getStatusCode());
         $this->assertSame('users', $command->clonedTableName);
+        $this->assertSame($expectedCloneId, $command->cloneIdRequested);
         $this->assertSame(
             ['source' => 'db_src', 'target' => 'db_src'],
             $command->listedDatabases
@@ -238,18 +260,18 @@ class CloneRecordCommandTest extends TestCase
         $this->assertStringContainsString('accounts', $output);
         $this->assertStringContainsString('users', $output);
         $this->assertStringContainsString('Record with ID 42 cloned successfully', $output);
-        $this->assertStringContainsString(
-            "php bin/console app:clone-record --source-connection-id='1' "
+        $replayCommand = "php bin/console app:clone-record --source-connection-id='1' "
             . "--target-connection-id='2' --source-database-name='db_src' "
-            . "--table-name='users' --record-id='42' --no-interaction",
-            $output
-        );
+            . "--table-name='users' --record-id='42'";
+        if ($expectedCloneId) {
+            $replayCommand .= ' --clone-id';
+        }
+        $replayCommand .= ' --no-interaction';
+        $this->assertStringContainsString($replayCommand, $output);
 
         $command->cloneWarning = 'Warning: Source fields missing from the target table were omitted: email';
-        $tester->setInputs(['1', '2', $databaseSelection, $tableSelection]);
-        $tester->execute([
-            '--record-id' => '42',
-        ]);
+        $tester->setInputs($inputs);
+        $tester->execute($options);
 
         $this->assertSame(0, $tester->getStatusCode());
         $this->assertStringContainsString('[WARNING]', $tester->getDisplay());
@@ -257,11 +279,13 @@ class CloneRecordCommandTest extends TestCase
         $this->assertStringContainsString('email', $tester->getDisplay());
     }
 
-    public static function databaseAndTableSelections(): array
+    public static function cloneSelections(): array
     {
         return [
-            'numbers' => ['1', '2'],
-            'names' => ['db_src', 'users'],
+            'numbers, do not clone id' => ['1', '2', 'no', false, false],
+            'names, do not clone id' => ['db_src', 'users', 'no', false, false],
+            'confirm clone id' => ['1', '2', 'yes', true, false],
+            'clone id option' => ['1', '2', null, true, true],
         ];
     }
 }
