@@ -26,7 +26,7 @@ class GetEntryCommand extends BaseCommand
             ->addOption('connection-id', 'c', InputOption::VALUE_REQUIRED, 'Database connection ID')
             ->addOption('database-name', 'd', InputOption::VALUE_REQUIRED, 'Database name')
             ->addOption('table-name', 't', InputOption::VALUE_REQUIRED, 'Table name')
-            ->addOption('entry-id', 'i', InputOption::VALUE_REQUIRED, 'Entry ID')
+            ->addOption('record-id', 'i', InputOption::VALUE_REQUIRED, 'Entry ID')
             ->addOption(
                 'foreign-keys-only',
                 null,
@@ -63,7 +63,7 @@ class GetEntryCommand extends BaseCommand
                 return Command::FAILURE;
             }
 
-            $requestedEntryId = $this->requireOption($input, $io, 'entry-id', 'Please enter the entry ID');
+            $requestedEntryId = $this->requireOption($input, $io, 'record-id', 'Please enter the entry ID');
             $validatedEntryId = $requestedEntryId === null
                 ? false
                 : filter_var($requestedEntryId, FILTER_VALIDATE_INT);
@@ -155,7 +155,7 @@ class GetEntryCommand extends BaseCommand
             'connection-id' => $connectionId,
             'database-name' => $databaseName,
             'table-name' => $tableName,
-            'entry-id' => $entryId,
+            'record-id' => $entryId,
         ] as $option => $value) {
             if ($value !== null) {
                 $command .= sprintf(' --%s=%s', $option, escapeshellarg((string) $value));
