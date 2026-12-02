@@ -110,6 +110,122 @@ class GetEntryCommandTest extends TestCase
         ];
     }
 
+    public function testExecutePrintsPartialReplayCommandAfterInvalidTableSelection(): void
+    {
+        $entityManager = $this->createStub(EntityManagerInterface::class);
+        $databaseStatement = $this->createMock(PDOStatement::class);
+        $databaseStatement->method('fetchAll')
+            ->with(PDO::FETCH_COLUMN)
+            ->willReturn(['app']);
+        $tableStatement = $this->createMock(PDOStatement::class);
+        $tableStatement->method('fetchAll')
+            ->with(PDO::FETCH_COLUMN)
+            ->willReturn(['users']);
+
+        $pdo = $this->getMockBuilder(PDO::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['query', 'exec'])
+            ->getMock();
+        $pdo->method('query')->willReturnCallback(
+            static fn(string $query): PDOStatement => match ($query) {
+                'SHOW DATABASES' => $databaseStatement,
+                'SHOW TABLES' => $tableStatement,
+                default => throw new \LogicException("Unexpected query: {$query}"),
+            }
+        );
+        $pdo->method('exec')->with('USE `app`')->willReturn(0);
+
+        $command = new class($entityManager, $pdo) extends GetEntryCommand {
+            public function __construct(
+                private EntityManagerInterface $entityManager,
+                private PDO $pdo
+            ) {
+                parent::__construct();
+            }
+
+            protected function createEntityManager(): EntityManagerInterface
+            {
+                return $this->entityManager;
+            }
+
+            protected function getPdoFromDatabaseAccessId(
+                int $connectionId,
+                EntityManagerInterface $entityManager
+            ): PDO {
+                return $this->pdo;
+            }
+        };
+        $tester = new CommandTester($command);
+        $tester->setInputs(['app', 'invalid']);
+
+        $tester->execute([
+            '--connection-id' => '42',
+            '--entry-id' => '7',
+        ]);
+
+        self::assertSame(Command::FAILURE, $tester->getStatusCode());
+        self::assertStringContainsString('Invalid selection.', $tester->getDisplay());
+        self::assertStringContainsString(
+            "php bin/console app:get-entry --connection-id='42' --database-name='app' --no-interaction",
+            $tester->getDisplay()
+        );
+        self::assertStringNotContainsString('--table-name=', $tester->getDisplay());
+        self::assertStringNotContainsString('--entry-id=', $tester->getDisplay());
+    }
+
+    public function testExecutePrintsReplayCommandWhenAnExceptionOccurs(): void
+    {
+        $entityManager = $this->createStub(EntityManagerInterface::class);
+        $pdo = $this->createStub(PDO::class);
+        $command = new class($entityManager, $pdo) extends GetEntryCommand {
+            public function __construct(
+                private EntityManagerInterface $entityManager,
+                private PDO $pdo
+            ) {
+                parent::__construct();
+            }
+
+            protected function createEntityManager(): EntityManagerInterface
+            {
+                return $this->entityManager;
+            }
+
+            protected function getPdoFromDatabaseAccessId(
+                int $connectionId,
+                EntityManagerInterface $entityManager
+            ): PDO {
+                return $this->pdo;
+            }
+
+            protected function getEntry(
+                PDO $pdo,
+                int $connectionId,
+                string $databaseName,
+                string $tableName,
+                int $entryId,
+                EntityManagerInterface $entityManager
+            ): object {
+                throw new \RuntimeException('Lookup failed.');
+            }
+        };
+        $tester = new CommandTester($command);
+
+        $tester->execute([
+            '--connection-id' => '42',
+            '--database-name' => 'app',
+            '--table-name' => 'users',
+            '--entry-id' => '7',
+        ]);
+
+        self::assertSame(Command::FAILURE, $tester->getStatusCode());
+        self::assertStringContainsString('Lookup failed.', $tester->getDisplay());
+        self::assertStringContainsString(
+            "php bin/console app:get-entry --connection-id='42' --database-name='app' "
+            . "--table-name='users' --entry-id='7' --no-interaction",
+            $tester->getDisplay()
+        );
+    }
+
     public function testExecuteDisplaysEntryFieldsInATable(): void
     {
         $entityManager = $this->createStub(EntityManagerInterface::class);

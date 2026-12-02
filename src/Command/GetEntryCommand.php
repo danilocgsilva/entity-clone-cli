@@ -39,6 +39,11 @@ class GetEntryCommand extends BaseCommand
     {
         $io = new SymfonyStyle($input, $output);
         $io->title('Database Entry');
+        $connectionId = null;
+        $databaseName = null;
+        $tableName = null;
+        $entryId = null;
+        $foreignKeysOnly = null;
 
         try {
             $entityManager = $this->createEntityManager();
@@ -58,19 +63,22 @@ class GetEntryCommand extends BaseCommand
                 return Command::FAILURE;
             }
 
-            $entryId = $this->requireOption($input, $io, 'entry-id', 'Please enter the entry ID');
-            $validatedEntryId = $entryId === null ? false : filter_var($entryId, FILTER_VALIDATE_INT);
+            $requestedEntryId = $this->requireOption($input, $io, 'entry-id', 'Please enter the entry ID');
+            $validatedEntryId = $requestedEntryId === null
+                ? false
+                : filter_var($requestedEntryId, FILTER_VALIDATE_INT);
             if ($validatedEntryId === false || $validatedEntryId < 1) {
                 $io->error('Entry ID must be a positive integer.');
                 return Command::FAILURE;
             }
+            $entryId = $validatedEntryId;
 
             $entry = $this->getEntry(
                 $pdo,
                 $connectionId,
                 $databaseName,
                 $tableName,
-                $validatedEntryId,
+                $entryId,
                 $entityManager
             );
             $properties = get_object_vars($entry);
@@ -97,28 +105,12 @@ class GetEntryCommand extends BaseCommand
 
                 if (empty($properties)) {
                     $io->info("No foreign-key fields found for table '{$tableName}' in database '{$databaseName}'.");
-                    $this->writeReplayCommand(
-                        $io,
-                        $connectionId,
-                        $databaseName,
-                        $tableName,
-                        $validatedEntryId,
-                        $foreignKeysOnly
-                    );
                     return Command::SUCCESS;
                 }
             }
 
             if (empty($properties)) {
                 $io->info('The entry has no fields to display.');
-                $this->writeReplayCommand(
-                    $io,
-                    $connectionId,
-                    $databaseName,
-                    $tableName,
-                    $validatedEntryId,
-                    $foreignKeysOnly
-                );
                 return Command::SUCCESS;
             }
 
@@ -133,17 +125,18 @@ class GetEntryCommand extends BaseCommand
             }
 
             $io->table(['Field', 'Value', 'Referenced Table'], $rows);
+        } catch (\Exception $e) {
+            $io->error('Error retrieving database entry: ' . $e->getMessage());
+            return Command::FAILURE;
+        } finally {
             $this->writeReplayCommand(
                 $io,
                 $connectionId,
                 $databaseName,
                 $tableName,
-                $validatedEntryId,
+                $entryId,
                 $foreignKeysOnly
             );
-        } catch (\Exception $e) {
-            $io->error('Error retrieving database entry: ' . $e->getMessage());
-            return Command::FAILURE;
         }
 
         return Command::SUCCESS;
@@ -151,20 +144,24 @@ class GetEntryCommand extends BaseCommand
 
     private function writeReplayCommand(
         SymfonyStyle $io,
-        int $connectionId,
-        string $databaseName,
-        string $tableName,
-        int $entryId,
-        bool $foreignKeysOnly
+        ?int $connectionId,
+        ?string $databaseName,
+        ?string $tableName,
+        ?int $entryId,
+        ?bool $foreignKeysOnly
     ): void {
-        $command = sprintf(
-            'php bin/console app:get-entry --connection-id=%s --database-name=%s --table-name=%s --entry-id=%s',
-            escapeshellarg((string) $connectionId),
-            escapeshellarg($databaseName),
-            escapeshellarg($tableName),
-            escapeshellarg((string) $entryId)
-        );
-        if ($foreignKeysOnly) {
+        $command = 'php bin/console app:get-entry';
+        foreach ([
+            'connection-id' => $connectionId,
+            'database-name' => $databaseName,
+            'table-name' => $tableName,
+            'entry-id' => $entryId,
+        ] as $option => $value) {
+            if ($value !== null) {
+                $command .= sprintf(' --%s=%s', $option, escapeshellarg((string) $value));
+            }
+        }
+        if ($foreignKeysOnly === true) {
             $command .= ' --foreign-keys-only';
         }
         $command .= ' --no-interaction';
