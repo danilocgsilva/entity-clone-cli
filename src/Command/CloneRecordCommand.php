@@ -73,6 +73,12 @@ class CloneRecordCommand extends BaseCommand
                 null,
                 InputOption::VALUE_NONE,
                 'Copy the source record ID to the target table'
+            )
+            ->addOption(
+                'field-values',
+                null,
+                InputOption::VALUE_REQUIRED,
+                'Override cloned field values as field:value pairs separated by commas'
             );
     }
 
@@ -100,6 +106,20 @@ class CloneRecordCommand extends BaseCommand
                 $data['targetConnectionId']
             ];
 
+            $fieldValuesOption = $input->getOption('field-values');
+            if ($fieldValuesOption === null) {
+                $fieldValuesOption = $io->ask(
+                    'Enter field values (field:value pairs), or leave blank to keep source values',
+                    ''
+                );
+            }
+
+            $fieldValuesOption = $fieldValuesOption === null ? null : trim((string) $fieldValuesOption);
+            if ($fieldValuesOption === '') {
+                $fieldValuesOption = null;
+            }
+            $fieldValues = $this->parseFieldValues($fieldValuesOption);
+
             $cloneId = (bool) $input->getOption('clone-id');
             if (!$input->hasParameterOption('--clone-id')) {
                 $cloneId = $io->confirm('Clone the entry ID to the target table?', false);
@@ -112,7 +132,8 @@ class CloneRecordCommand extends BaseCommand
                 $recordId,
                 $sourceConnectionId,
                 $targetConnectionId,
-                $cloneId
+                $cloneId,
+                $fieldValuesOption
             );
 
             $sourcePdo = $this->getPdoFromDatabaseAccessId($sourceConnectionId, $em);
@@ -142,7 +163,14 @@ class CloneRecordCommand extends BaseCommand
                 return Command::FAILURE;
             }
 
-            $warning = $this->cloneRecordSecure($sourcePdo, $targetPdo, $tableName, $recordId, $cloneId);
+            $warning = $this->cloneRecordSecure(
+                $sourcePdo,
+                $targetPdo,
+                $tableName,
+                $recordId,
+                $cloneId,
+                $fieldValues
+            );
 
             if ($warning !== '') {
                 $io->warning($warning);
@@ -181,7 +209,8 @@ class CloneRecordCommand extends BaseCommand
         int $recordId,
         int $sourceConnectionId,
         int $targetConnectionId,
-        bool $cloneId
+        bool $cloneId,
+        ?string $fieldValues
     ): void {
         $command = sprintf(
             'php bin/console app:clone-record --source-connection-id=%s --target-connection-id=%s '
@@ -194,6 +223,9 @@ class CloneRecordCommand extends BaseCommand
         );
         if ($cloneId) {
             $command .= ' --clone-id';
+        }
+        if ($fieldValues !== null) {
+            $command .= ' --field-values=' . escapeshellarg($fieldValues);
         }
         $command .= ' --no-interaction';
 
@@ -219,6 +251,36 @@ class CloneRecordCommand extends BaseCommand
     protected function listTables(PDO $pdo, string $database): array
     {
         return (new Domain($pdo))->listTables($database);
+    }
+
+    private function parseFieldValues(?string $fieldValues): array
+    {
+        if ($fieldValues === null || trim($fieldValues) === '') {
+            return [];
+        }
+
+        $values = [];
+        foreach (explode(',', $fieldValues) as $pair) {
+            $separator = strpos($pair, ':');
+            if ($separator === false) {
+                throw new \InvalidArgumentException(
+                    "Invalid field value '{$pair}'. Expected comma-separated field:value pairs."
+                );
+            }
+
+            $field = trim(substr($pair, 0, $separator));
+            $value = trim(substr($pair, $separator + 1));
+            if ($field === '') {
+                throw new \InvalidArgumentException('Field names in --field-values cannot be empty.');
+            }
+            if (array_key_exists($field, $values)) {
+                throw new \InvalidArgumentException("Field '{$field}' is specified more than once in --field-values.");
+            }
+
+            $values[$field] = $value;
+        }
+
+        return $values;
     }
 
     protected function getEntry(PDO $pdo, string $database, string $table, int $id): array
@@ -302,9 +364,16 @@ class CloneRecordCommand extends BaseCommand
         PDO $target,
         string $table,
         string|int $id,
-        bool $cloneId = false
+        bool $cloneId = false,
+        array $fieldValues = []
     ): string
     {
-        return (new Domain($source))->cloneRecordSecure(new Domain($target), $table, (int) $id, $cloneId);
+        return (new Domain($source))->cloneRecordSecure(
+            new Domain($target),
+            $table,
+            (int) $id,
+            $cloneId,
+            $fieldValues
+        );
     }
 }

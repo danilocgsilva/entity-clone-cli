@@ -43,6 +43,7 @@ class CloneRecordCommandTest extends TestCase
         $this->assertTrue($definition->hasOption('table-name'));
         $this->assertTrue($definition->hasOption('record-id'));
         $this->assertTrue($definition->hasOption('clone-id'));
+        $this->assertTrue($definition->hasOption('field-values'));
     }
 
     public function testExecuteReturnsFailureWhenCollectorReturnsNoData(): void
@@ -120,7 +121,8 @@ class CloneRecordCommandTest extends TestCase
                 PDO $target,
                 string $table,
                 string|int $id,
-                bool $cloneId = false
+                bool $cloneId = false,
+                array $fieldValues = []
             ): string {
                 throw new ForeignKeyConstraintViolationException(
                     new \PDOException('SQLSTATE[23000]: Integrity constraint violation: 1452')
@@ -128,7 +130,7 @@ class CloneRecordCommandTest extends TestCase
             }
         };
         $tester = new CommandTester($command);
-        $tester->setInputs(['no']);
+        $tester->setInputs(['no', '']);
         $tester->execute([]);
 
         $this->assertSame(1, $tester->getStatusCode());
@@ -181,7 +183,7 @@ class CloneRecordCommandTest extends TestCase
             }
         };
         $tester = new CommandTester($command);
-        $tester->setInputs(['no']);
+        $tester->setInputs(['no', '']);
 
         $tester->execute([]);
 
@@ -201,7 +203,10 @@ class CloneRecordCommandTest extends TestCase
         string $tableSelection,
         ?string $cloneIdAnswer,
         bool $expectedCloneId,
-        bool $cloneIdOption
+        bool $cloneIdOption,
+        ?string $fieldValuesOption,
+        ?string $fieldValuesAnswer,
+        array $expectedFieldValues
     ): void
     {
         $sourcePdo = $this->createMock(PDO::class);
@@ -263,15 +268,18 @@ class CloneRecordCommandTest extends TestCase
                 PDO $target,
                 string $table,
                 string|int $id,
-                bool $cloneId = false
+                bool $cloneId = false,
+                array $fieldValues = []
             ): string {
                 $this->clonedTableName = $table;
                 $this->cloneIdRequested = $cloneId;
+                $this->requestedFieldValues = $fieldValues;
                 return $this->cloneWarning;
             }
 
             public ?string $clonedTableName = null;
             public bool $cloneIdRequested = false;
+            public array $requestedFieldValues = [];
             public string $cloneWarning = '';
             public array $listedDatabases = [];
 
@@ -319,10 +327,16 @@ class CloneRecordCommandTest extends TestCase
         if ($cloneIdAnswer !== null) {
             $inputs[] = $cloneIdAnswer;
         }
+        if ($fieldValuesOption === null) {
+            $inputs[] = $fieldValuesAnswer ?? '';
+        }
         $tester->setInputs($inputs);
         $options = ['--record-id' => '42'];
         if ($cloneIdOption) {
             $options['--clone-id'] = true;
+        }
+        if ($fieldValuesOption !== null) {
+            $options['--field-values'] = $fieldValuesOption;
         }
         $tester->execute($options);
 
@@ -331,11 +345,15 @@ class CloneRecordCommandTest extends TestCase
         $this->assertSame(0, $tester->getStatusCode());
         $this->assertSame('users', $command->clonedTableName);
         $this->assertSame($expectedCloneId, $command->cloneIdRequested);
+        $this->assertSame($expectedFieldValues, $command->requestedFieldValues);
         $this->assertSame(
             ['source' => 'db_src', 'target' => 'db_src'],
             $command->listedDatabases
         );
         $this->assertStringContainsString('Clone Database Record', $output);
+        if ($fieldValuesOption === null) {
+            $this->assertStringContainsString('Enter field values', $output);
+        }
         $this->assertStringContainsString(
             "Available databases on the source connection 'Source' (ID 1)",
             $output
@@ -354,6 +372,10 @@ class CloneRecordCommandTest extends TestCase
         if ($expectedCloneId) {
             $replayCommand .= ' --clone-id';
         }
+        $replayFieldValues = $fieldValuesOption ?? $fieldValuesAnswer;
+        if ($replayFieldValues !== null && trim($replayFieldValues) !== '') {
+            $replayCommand .= ' --field-values=' . escapeshellarg(trim($replayFieldValues));
+        }
         $replayCommand .= ' --no-interaction';
         $this->assertStringContainsString($replayCommand, $output);
 
@@ -370,10 +392,36 @@ class CloneRecordCommandTest extends TestCase
     public static function cloneSelections(): array
     {
         return [
-            'numbers, do not clone id' => ['1', '2', 'no', false, false],
-            'names, do not clone id' => ['db_src', 'users', 'no', false, false],
-            'confirm clone id' => ['1', '2', 'yes', true, false],
-            'clone id option' => ['1', '2', null, true, true],
+            'numbers, do not clone id' => ['1', '2', 'no', false, false, null, '', []],
+            'names, do not clone id' => ['db_src', 'users', 'no', false, false, null, '', []],
+            'confirm clone id' => ['1', '2', 'yes', true, false, null, '', []],
+            'clone id option' => ['1', '2', null, true, true, null, '', []],
+            'prompt for custom values' => [
+                '1',
+                '2',
+                'no',
+                false,
+                false,
+                null,
+                'ctrl_star21_acao_id : 12, ctrl_star21_tipo_alteracao_id: 5',
+                [
+                    'ctrl_star21_acao_id' => '12',
+                    'ctrl_star21_tipo_alteracao_id' => '5',
+                ],
+            ],
+            'custom values allow spaces' => [
+                '1',
+                '2',
+                'no',
+                false,
+                false,
+                'ctrl_star21_acao_id : 12, ctrl_star21_tipo_alteracao_id: 5',
+                null,
+                [
+                    'ctrl_star21_acao_id' => '12',
+                    'ctrl_star21_tipo_alteracao_id' => '5',
+                ],
+            ],
         ];
     }
 }
