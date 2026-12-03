@@ -43,6 +43,7 @@ class CloneRecordCommandTest extends TestCase
         $this->assertTrue($definition->hasOption('table-name'));
         $this->assertTrue($definition->hasOption('record-id'));
         $this->assertTrue($definition->hasOption('clone-id'));
+        $this->assertTrue($definition->hasOption('disable-foreign-keys'));
         $this->assertTrue($definition->hasOption('field-values'));
     }
 
@@ -122,7 +123,8 @@ class CloneRecordCommandTest extends TestCase
                 string $table,
                 string|int $id,
                 bool $cloneId = false,
-                array $fieldValues = []
+                array $fieldValues = [],
+                bool $disableForeignKeys = false
             ): string {
                 throw new ForeignKeyConstraintViolationException(
                     new \PDOException('SQLSTATE[23000]: Integrity constraint violation: 1452')
@@ -130,7 +132,7 @@ class CloneRecordCommandTest extends TestCase
             }
         };
         $tester = new CommandTester($command);
-        $tester->setInputs(['no', '']);
+        $tester->setInputs(['', 'no', 'no']);
         $tester->execute([]);
 
         $this->assertSame(1, $tester->getStatusCode());
@@ -183,7 +185,7 @@ class CloneRecordCommandTest extends TestCase
             }
         };
         $tester = new CommandTester($command);
-        $tester->setInputs(['no', '']);
+        $tester->setInputs(['', 'no', 'no']);
 
         $tester->execute([]);
 
@@ -206,7 +208,10 @@ class CloneRecordCommandTest extends TestCase
         bool $cloneIdOption,
         ?string $fieldValuesOption,
         ?string $fieldValuesAnswer,
-        array $expectedFieldValues
+        array $expectedFieldValues,
+        bool $disableForeignKeysOption,
+        ?string $disableForeignKeysAnswer,
+        bool $expectedDisableForeignKeys
     ): void
     {
         $sourcePdo = $this->createMock(PDO::class);
@@ -269,16 +274,19 @@ class CloneRecordCommandTest extends TestCase
                 string $table,
                 string|int $id,
                 bool $cloneId = false,
-                array $fieldValues = []
+                array $fieldValues = [],
+                bool $disableForeignKeys = false
             ): string {
                 $this->clonedTableName = $table;
                 $this->cloneIdRequested = $cloneId;
                 $this->requestedFieldValues = $fieldValues;
+                $this->disableForeignKeysRequested = $disableForeignKeys;
                 return $this->cloneWarning;
             }
 
             public ?string $clonedTableName = null;
             public bool $cloneIdRequested = false;
+            public bool $disableForeignKeysRequested = false;
             public array $requestedFieldValues = [];
             public string $cloneWarning = '';
             public array $listedDatabases = [];
@@ -324,11 +332,14 @@ class CloneRecordCommandTest extends TestCase
 
         $tester = new CommandTester($command);
         $inputs = ['1', '2', $databaseSelection, $tableSelection];
+        if ($fieldValuesOption === null) {
+            $inputs[] = $fieldValuesAnswer ?? '';
+        }
         if ($cloneIdAnswer !== null) {
             $inputs[] = $cloneIdAnswer;
         }
-        if ($fieldValuesOption === null) {
-            $inputs[] = $fieldValuesAnswer ?? '';
+        if (!$disableForeignKeysOption) {
+            $inputs[] = $disableForeignKeysAnswer ?? 'no';
         }
         $tester->setInputs($inputs);
         $options = ['--record-id' => '42'];
@@ -338,6 +349,9 @@ class CloneRecordCommandTest extends TestCase
         if ($fieldValuesOption !== null) {
             $options['--field-values'] = $fieldValuesOption;
         }
+        if ($disableForeignKeysOption) {
+            $options['--disable-foreign-keys'] = true;
+        }
         $tester->execute($options);
 
         $output = $tester->getDisplay();
@@ -345,6 +359,7 @@ class CloneRecordCommandTest extends TestCase
         $this->assertSame(0, $tester->getStatusCode());
         $this->assertSame('users', $command->clonedTableName);
         $this->assertSame($expectedCloneId, $command->cloneIdRequested);
+        $this->assertSame($expectedDisableForeignKeys, $command->disableForeignKeysRequested);
         $this->assertSame($expectedFieldValues, $command->requestedFieldValues);
         $this->assertSame(
             ['source' => 'db_src', 'target' => 'db_src'],
@@ -372,6 +387,9 @@ class CloneRecordCommandTest extends TestCase
         if ($expectedCloneId) {
             $replayCommand .= ' --clone-id';
         }
+        if ($expectedDisableForeignKeys) {
+            $replayCommand .= ' --disable-foreign-keys';
+        }
         $replayFieldValues = $fieldValuesOption ?? $fieldValuesAnswer;
         if ($replayFieldValues !== null && trim($replayFieldValues) !== '') {
             $replayCommand .= ' --field-values=' . escapeshellarg(trim($replayFieldValues));
@@ -392,10 +410,12 @@ class CloneRecordCommandTest extends TestCase
     public static function cloneSelections(): array
     {
         return [
-            'numbers, do not clone id' => ['1', '2', 'no', false, false, null, '', []],
-            'names, do not clone id' => ['db_src', 'users', 'no', false, false, null, '', []],
-            'confirm clone id' => ['1', '2', 'yes', true, false, null, '', []],
-            'clone id option' => ['1', '2', null, true, true, null, '', []],
+            'numbers, do not clone id' => ['1', '2', 'no', false, false, null, '', [], false, 'no', false],
+            'names, do not clone id' => ['db_src', 'users', 'no', false, false, null, '', [], false, 'no', false],
+            'confirm clone id' => ['1', '2', 'yes', true, false, null, '', [], false, 'no', false],
+            'clone id option' => ['1', '2', null, true, true, null, '', [], false, 'no', false],
+            'confirm disabling foreign keys' => ['1', '2', 'no', false, false, null, '', [], false, 'yes', true],
+            'disable foreign keys option' => ['1', '2', 'no', false, false, null, '', [], true, null, true],
             'prompt for custom values' => [
                 '1',
                 '2',
@@ -408,6 +428,9 @@ class CloneRecordCommandTest extends TestCase
                     'ctrl_star21_acao_id' => '12',
                     'ctrl_star21_tipo_alteracao_id' => '5',
                 ],
+                false,
+                'no',
+                false,
             ],
             'custom values allow spaces' => [
                 '1',
@@ -421,6 +444,9 @@ class CloneRecordCommandTest extends TestCase
                     'ctrl_star21_acao_id' => '12',
                     'ctrl_star21_tipo_alteracao_id' => '5',
                 ],
+                false,
+                'no',
+                false,
             ],
         ];
     }

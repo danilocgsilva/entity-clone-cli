@@ -22,6 +22,14 @@ php bin/console anatomy:compare-fields --connection-id-1=1 --connection-id-2=2 -
 
 Omit the database or table option to select from the databases or tables common to both connections.
 
+## Clone a database record
+
+Use `app:clone-record` to clone a record. Pass `--disable-foreign-keys` to temporarily disable foreign-key checks on the target connection during the insert. If the option is omitted, the command asks whether to disable them:
+
+```sh
+php bin/console app:clone-record --source-connection-id=1 --target-connection-id=2 --source-database-name=app --table-name=users --record-id=42 --disable-foreign-keys
+```
+
 ## Tests and environment
 
 The environment already awaits to have the properly environment variables to connect to database. The tests is designed to work with real database. So provide the following variables to the environment:

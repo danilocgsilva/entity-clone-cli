@@ -18,6 +18,7 @@ use Danilocgsilva\EntityClone\Exceptions\ForeignKeyConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use Exception;
 use PDO;
+use InvalidArgumentException;
 
 #[AsCommand(
     name: 'app:clone-record',
@@ -75,6 +76,12 @@ class CloneRecordCommand extends BaseCommand
                 'Copy the source record ID to the target table'
             )
             ->addOption(
+                'disable-foreign-keys',
+                null,
+                InputOption::VALUE_NONE,
+                'Disable foreign-key checks while cloning the record'
+            )
+            ->addOption(
                 'field-values',
                 null,
                 InputOption::VALUE_REQUIRED,
@@ -125,6 +132,14 @@ class CloneRecordCommand extends BaseCommand
                 $cloneId = $io->confirm('Clone the entry ID to the target table?', false);
             }
 
+            $disableForeignKeys = (bool) $input->getOption('disable-foreign-keys');
+            if (!$input->hasParameterOption('--disable-foreign-keys')) {
+                $disableForeignKeys = $io->confirm(
+                    'Disable foreign-key checks while cloning the record?',
+                    false
+                );
+            }
+
             $this->writeReplayCommand(
                 $io,
                 $sourceDatabaseName,
@@ -133,6 +148,7 @@ class CloneRecordCommand extends BaseCommand
                 $sourceConnectionId,
                 $targetConnectionId,
                 $cloneId,
+                $disableForeignKeys,
                 $fieldValuesOption
             );
 
@@ -169,7 +185,8 @@ class CloneRecordCommand extends BaseCommand
                 $tableName,
                 $recordId,
                 $cloneId,
-                $fieldValues
+                $fieldValues,
+                $disableForeignKeys
             );
 
             if ($warning !== '') {
@@ -210,6 +227,7 @@ class CloneRecordCommand extends BaseCommand
         int $sourceConnectionId,
         int $targetConnectionId,
         bool $cloneId,
+        bool $disableForeignKeys,
         ?string $fieldValues
     ): void {
         $command = sprintf(
@@ -223,6 +241,9 @@ class CloneRecordCommand extends BaseCommand
         );
         if ($cloneId) {
             $command .= ' --clone-id';
+        }
+        if ($disableForeignKeys) {
+            $command .= ' --disable-foreign-keys';
         }
         if ($fieldValues !== null) {
             $command .= ' --field-values=' . escapeshellarg($fieldValues);
@@ -263,7 +284,7 @@ class CloneRecordCommand extends BaseCommand
         foreach (explode(',', $fieldValues) as $pair) {
             $separator = strpos($pair, ':');
             if ($separator === false) {
-                throw new \InvalidArgumentException(
+                throw new InvalidArgumentException(
                     "Invalid field value '{$pair}'. Expected comma-separated field:value pairs."
                 );
             }
@@ -271,10 +292,10 @@ class CloneRecordCommand extends BaseCommand
             $field = trim(substr($pair, 0, $separator));
             $value = trim(substr($pair, $separator + 1));
             if ($field === '') {
-                throw new \InvalidArgumentException('Field names in --field-values cannot be empty.');
+                throw new InvalidArgumentException('Field names in --field-values cannot be empty.');
             }
             if (array_key_exists($field, $values)) {
-                throw new \InvalidArgumentException("Field '{$field}' is specified more than once in --field-values.");
+                throw new InvalidArgumentException("Field '{$field}' is specified more than once in --field-values.");
             }
 
             $values[$field] = $value;
@@ -365,7 +386,8 @@ class CloneRecordCommand extends BaseCommand
         string $table,
         string|int $id,
         bool $cloneId = false,
-        array $fieldValues = []
+        array $fieldValues = [],
+        bool $disableForeignKeys = false
     ): string
     {
         return (new Domain($source))->cloneRecordSecure(
@@ -373,7 +395,8 @@ class CloneRecordCommand extends BaseCommand
             $table,
             (int) $id,
             $cloneId,
-            $fieldValues
+            $fieldValues,
+            $disableForeignKeys
         );
     }
 }
