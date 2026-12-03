@@ -95,6 +95,15 @@ class CloneRecordCommand extends BaseCommand
         $io->title('Clone Database Record');
         $sourcePdo = null;
         $targetPdo = null;
+        $dataCollector = null;
+        $sourceDatabaseName = $input->getOption('source-database-name');
+        $tableName = $input->getOption('table-name');
+        $recordId = $input->getOption('record-id');
+        $sourceConnectionId = $input->getOption('source-connection-id');
+        $targetConnectionId = $input->getOption('target-connection-id');
+        $fieldValuesOption = $input->getOption('field-values');
+        $cloneId = (bool) $input->getOption('clone-id');
+        $disableForeignKeys = (bool) $input->getOption('disable-foreign-keys');
 
         try {
             $em = $this->entityManager ?? Helpers::createEntityManager();
@@ -105,7 +114,13 @@ class CloneRecordCommand extends BaseCommand
                 return Command::FAILURE;
             }
 
-            [$sourceDatabaseName, $tableName, $recordId, $sourceConnectionId, $targetConnectionId] = [
+            [
+                $sourceDatabaseName,
+                $tableName,
+                $recordId,
+                $sourceConnectionId,
+                $targetConnectionId
+            ] = [
                 $data['sourceDatabaseName'],
                 $data['tableName'],
                 $data['recordId'],
@@ -113,7 +128,6 @@ class CloneRecordCommand extends BaseCommand
                 $data['targetConnectionId']
             ];
 
-            $fieldValuesOption = $input->getOption('field-values');
             if ($fieldValuesOption === null) {
                 $fieldValuesOption = $io->ask(
                     'Enter field values (field:value pairs), or leave blank to keep source values',
@@ -127,30 +141,16 @@ class CloneRecordCommand extends BaseCommand
             }
             $fieldValues = $this->parseFieldValues($fieldValuesOption);
 
-            $cloneId = (bool) $input->getOption('clone-id');
             if (!$input->hasParameterOption('--clone-id')) {
                 $cloneId = $io->confirm('Clone the entry ID to the target table?', false);
             }
 
-            $disableForeignKeys = (bool) $input->getOption('disable-foreign-keys');
             if (!$input->hasParameterOption('--disable-foreign-keys')) {
                 $disableForeignKeys = $io->confirm(
                     'Disable foreign-key checks while cloning the record?',
                     false
                 );
             }
-
-            $this->writeReplayCommand(
-                $io,
-                $sourceDatabaseName,
-                $tableName,
-                $recordId,
-                $sourceConnectionId,
-                $targetConnectionId,
-                $cloneId,
-                $disableForeignKeys,
-                $fieldValuesOption
-            );
 
             $sourcePdo = $this->getPdoFromDatabaseAccessId($sourceConnectionId, $em);
             $targetPdo = $this->getPdoFromDatabaseAccessId($targetConnectionId, $em);
@@ -216,29 +216,53 @@ class CloneRecordCommand extends BaseCommand
         } catch (Exception $e) {
             $io->error('Error cloning record: ' . $e->getMessage());
             return Command::FAILURE;
+        } finally {
+            if ($dataCollector instanceof CloneRecordDataCollector) {
+                $collectedData = $dataCollector->getCollectedData();
+                $sourceDatabaseName ??= $collectedData['sourceDatabaseName'] ?? null;
+                $tableName ??= $collectedData['tableName'] ?? null;
+                $recordId ??= $collectedData['recordId'] ?? null;
+                $sourceConnectionId ??= $collectedData['sourceConnectionId'] ?? null;
+                $targetConnectionId ??= $collectedData['targetConnectionId'] ?? null;
+            }
+
+            $this->writeReplayCommand(
+                $io,
+                $sourceDatabaseName,
+                $tableName,
+                $recordId,
+                $sourceConnectionId,
+                $targetConnectionId,
+                $cloneId,
+                $disableForeignKeys,
+                $fieldValuesOption
+            );
         }
     }
 
     private function writeReplayCommand(
         SymfonyStyle $io,
-        string $sourceDatabaseName,
-        string $tableName,
-        int $recordId,
-        int $sourceConnectionId,
-        int $targetConnectionId,
+        ?string $sourceDatabaseName,
+        ?string $tableName,
+        string|int|null $recordId,
+        string|int|null $sourceConnectionId,
+        string|int|null $targetConnectionId,
         bool $cloneId,
         bool $disableForeignKeys,
         ?string $fieldValues
     ): void {
-        $command = sprintf(
-            'php bin/console app:clone-record --source-connection-id=%s --target-connection-id=%s '
-            . '--source-database-name=%s --table-name=%s --record-id=%s',
-            escapeshellarg((string) $sourceConnectionId),
-            escapeshellarg((string) $targetConnectionId),
-            escapeshellarg($sourceDatabaseName),
-            escapeshellarg($tableName),
-            escapeshellarg((string) $recordId)
-        );
+        $command = 'php bin/console app:clone-record';
+        foreach ([
+            'source-connection-id' => $sourceConnectionId,
+            'target-connection-id' => $targetConnectionId,
+            'source-database-name' => $sourceDatabaseName,
+            'table-name' => $tableName,
+            'record-id' => $recordId,
+        ] as $option => $value) {
+            if ($value !== null && $value !== '') {
+                $command .= sprintf(' --%s=%s', $option, escapeshellarg((string) $value));
+            }
+        }
         if ($cloneId) {
             $command .= ' --clone-id';
         }

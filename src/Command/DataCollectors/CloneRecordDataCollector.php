@@ -13,6 +13,8 @@ use Danilocgsilva\EntityCloneCli\Helpers;
 
 class CloneRecordDataCollector extends BaseDataCollector
 {
+    private array $collectedData = [];
+
     public function collect(): ?array
     {
         try {
@@ -33,6 +35,7 @@ class CloneRecordDataCollector extends BaseDataCollector
                 $connections
             );
             if (!$sourceConnection) return null;
+            $this->collectedData['sourceConnectionId'] = $sourceConnection->getId();
 
             $targetConnection = $this->selectConnection(
                 'target-connection-id',
@@ -40,6 +43,7 @@ class CloneRecordDataCollector extends BaseDataCollector
                 $connections
             );
             if (!$targetConnection) return null;
+            $this->collectedData['targetConnectionId'] = $targetConnection->getId();
 
             $sourceDatabaseName = $this->selectDatabase(
                 'source-database-name',
@@ -47,6 +51,7 @@ class CloneRecordDataCollector extends BaseDataCollector
                 $sourceConnection
             );
             if (!$sourceDatabaseName) return null;
+            $this->collectedData['sourceDatabaseName'] = $sourceDatabaseName;
 
             $tableName = $this->selectTable(
                 'table-name',
@@ -55,21 +60,34 @@ class CloneRecordDataCollector extends BaseDataCollector
                 $sourceDatabaseName
             );
             if (!$tableName) return null;
+            $this->collectedData['tableName'] = $tableName;
 
-            $recordId = (int) $this->requireOption('record-id', 'Enter ID of the record to clone');
+            $requestedRecordId = $this->requireOption('record-id', 'Enter ID of the record to clone');
+            if ($requestedRecordId !== null) {
+                $this->collectedData['recordId'] = $requestedRecordId;
+            }
+            $recordId = (int) $requestedRecordId;
             if (!$recordId) return null;
 
-            return [
+            $data = [
                 'sourceDatabaseName' => $sourceDatabaseName,
                 'tableName' => $tableName,
                 'recordId' => $recordId,
                 'sourceConnectionId' => $sourceConnection->getId(),
                 'targetConnectionId' => $targetConnection->getId()
             ];
+            $this->collectedData['recordId'] = $recordId;
+
+            return $data;
         } catch (\Exception $e) {
             $this->io->error('Error collecting clone record data: ' . $e->getMessage());
             return null;
         }
+    }
+
+    public function getCollectedData(): array
+    {
+        return $this->collectedData;
     }
 
     private function selectConnection(

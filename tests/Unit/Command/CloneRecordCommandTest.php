@@ -132,17 +132,24 @@ class CloneRecordCommandTest extends TestCase
             }
         };
         $tester = new CommandTester($command);
-        $tester->setInputs(['', 'no', 'no']);
-        $tester->execute([]);
+        $tester->execute([
+            '--clone-id' => true,
+            '--disable-foreign-keys' => true,
+            '--field-values' => 'owner_id:17',
+        ]);
 
         $this->assertSame(1, $tester->getStatusCode());
         $this->assertStringContainsString('Integrity constraint violation', $tester->getDisplay());
         $this->assertStringContainsString('owner_id', $tester->getDisplay());
         $this->assertMatchesRegularExpression('/owner_id\s+17\s+identity\.users/', $tester->getDisplay());
         $this->assertMatchesRegularExpression('/tenant_id\s+5\s+tenants/', $tester->getDisplay());
+        $this->assertStringContainsString(
+            "--record-id='42' --clone-id --disable-foreign-keys --field-values='owner_id:17' --no-interaction",
+            $tester->getDisplay()
+        );
     }
 
-    public function testExecutePrintsReplayCommandEvenWhenDatabaseValidationFails(): void
+    public function testExecutePrintsReplayCommandAfterAnException(): void
     {
         $entityManager = $this->createStub(EntityManagerInterface::class);
         $pdo = $this->createStub(PDO::class);
@@ -181,22 +188,72 @@ class CloneRecordCommandTest extends TestCase
 
             protected function listDatabases(PDO $pdo, bool $excludeSystem): array
             {
-                return [];
+                throw new \RuntimeException('Database lookup failed.');
             }
         };
         $tester = new CommandTester($command);
-        $tester->setInputs(['', 'no', 'no']);
+
+        $tester->execute([
+            '--source-connection-id' => '1',
+            '--target-connection-id' => '2',
+            '--source-database-name' => 'source db',
+            '--table-name' => 'users table',
+            '--record-id' => '42',
+            '--clone-id' => true,
+            '--disable-foreign-keys' => true,
+            '--field-values' => 'owner_id:17',
+        ]);
+
+        $this->assertSame(1, $tester->getStatusCode());
+        $this->assertStringContainsString('Database lookup failed.', $tester->getDisplay());
+        $this->assertStringContainsString(
+            "php bin/console app:clone-record --source-connection-id='1' --target-connection-id='2' "
+            . "--source-database-name='source db' --table-name='users table' --record-id='42' "
+            . "--clone-id --disable-foreign-keys --field-values='owner_id:17' --no-interaction",
+            $tester->getDisplay()
+        );
+        self::assertGreaterThan(
+            strpos($tester->getDisplay(), 'Database lookup failed.'),
+            strpos($tester->getDisplay(), 'To repeat this command')
+        );
+    }
+
+    public function testExecutePrintsPartialReplayCommandWhenCollectionFails(): void
+    {
+        $command = new class($this->connectionLister, $this->entityManager) extends CloneRecordCommand {
+            protected function makeDataCollector(
+                InputInterface $input,
+                SymfonyStyle $io,
+                EntityManagerInterface $em
+            ): CloneRecordDataCollector {
+                return new class($input, $io, $em) extends CloneRecordDataCollector {
+                    public function collect(): ?array
+                    {
+                        return null;
+                    }
+
+                    public function getCollectedData(): array
+                    {
+                        return [
+                            'sourceConnectionId' => 17,
+                            'targetConnectionId' => 22,
+                            'sourceDatabaseName' => 'app',
+                        ];
+                    }
+                };
+            }
+        };
+        $tester = new CommandTester($command);
 
         $tester->execute([]);
 
-        $this->assertSame(1, $tester->getStatusCode());
-        $this->assertStringContainsString('Source database', $tester->getDisplay());
-        $this->assertStringContainsString(
-            "php bin/console app:clone-record --source-connection-id='1' "
-            . "--target-connection-id='2' --source-database-name='source db' "
-            . "--table-name='users table' --record-id='42' --no-interaction",
+        self::assertSame(1, $tester->getStatusCode());
+        self::assertStringContainsString(
+            "php bin/console app:clone-record --source-connection-id='17' "
+            . "--target-connection-id='22' --source-database-name='app' --no-interaction",
             $tester->getDisplay()
         );
+        self::assertStringNotContainsString('--table-name=', $tester->getDisplay());
     }
 
     #[DataProvider('cloneSelections')]
