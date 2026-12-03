@@ -12,6 +12,16 @@ php bin/console app:get-entry --connection-id=1 --database-name=app --table-name
 
 Omit any of the connection, database, table, or entry ID options to enter that value interactively.
 
+## Check an entity's foreign-key integrity
+
+Use `app:check-entity-integrity` to inspect one record, show each foreign-key field and its current value, and check whether that value exists in the referenced table and column:
+
+```sh
+php bin/console app:check-entity-integrity --connection-id=1 --database-name=app --table-name=orders --record-id=42
+```
+
+Omit any option to provide its value interactively.
+
 ## Compare table fields
 
 Use `anatomy:compare-fields` to compare field names and metadata for a common table across two database connections:

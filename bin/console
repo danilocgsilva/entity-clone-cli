@@ -6,6 +6,7 @@ require dirname(__DIR__).'/vendor/autoload.php';
 use Symfony\Component\Console\Application;
 use Danilocgsilva\EntityCloneCli\{DatabaseConnectionLister, Helpers};
 use Danilocgsilva\EntityCloneCli\Command\{
+    CheckEntityIntegrityCommand,
     CloneRecordCommand,
     CompareFieldsCommand,
     CompareTablesCommand,
@@ -37,6 +38,7 @@ $databaseConnectionLister = new DatabaseConnectionLister(Helpers::createEntityMa
 
 $application->addCommands([
     new CloneRecordCommand($databaseConnectionLister),
+    new CheckEntityIntegrityCommand(),
     new CompareFieldsCommand(),
     new CompareTablesCommand(),
     new DeleteConnectionCommand($databaseConnectionLister),
