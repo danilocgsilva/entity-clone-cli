@@ -13,7 +13,9 @@ use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\EntityRepository;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Component\Console\Tester\CommandTester;
 use PDO;
@@ -45,6 +47,44 @@ class CloneRecordCommandTest extends TestCase
         $this->assertTrue($definition->hasOption('clone-id'));
         $this->assertTrue($definition->hasOption('disable-foreign-keys'));
         $this->assertTrue($definition->hasOption('field-values'));
+    }
+
+    public function testCollectorDoesNotListConnectionsWhenBothIdsAreProvided(): void
+    {
+        $sourceConnection = new DatabaseAccess();
+        $sourceConnection->setId(1);
+        $targetConnection = new DatabaseAccess();
+        $targetConnection->setId(2);
+
+        $repository = $this->createMock(EntityRepository::class);
+        $repository->expects(self::once())
+            ->method('findAll')
+            ->willReturn([$sourceConnection, $targetConnection]);
+        $entityManager = $this->createMock(EntityManagerInterface::class);
+        $entityManager->method('getRepository')
+            ->with(DatabaseAccess::class)
+            ->willReturn($repository);
+
+        $command = new CloneRecordCommand($this->connectionLister, $entityManager);
+        $input = new ArrayInput([
+            '--source-connection-id' => '1',
+            '--target-connection-id' => '2',
+            '--source-database-name' => 'app',
+            '--table-name' => 'users',
+            '--record-id' => '42',
+        ], $command->getDefinition());
+        $output = new BufferedOutput();
+        $collector = new CloneRecordDataCollector(
+            $input,
+            new SymfonyStyle($input, $output),
+            $entityManager
+        );
+
+        $data = $collector->collect();
+
+        self::assertSame(1, $data['sourceConnectionId']);
+        self::assertSame(2, $data['targetConnectionId']);
+        self::assertSame('', $output->fetch());
     }
 
     public function testExecuteReturnsFailureWhenCollectorReturnsNoData(): void
@@ -430,6 +470,7 @@ class CloneRecordCommandTest extends TestCase
             "Available databases on the source connection 'Source' (ID 1)",
             $output
         );
+        $this->assertStringContainsString('source_user', $output);
         $this->assertStringContainsString('db_src', $output);
         $this->assertStringContainsString(
             "Available tables in source database 'db_src' on connection 'Source'",

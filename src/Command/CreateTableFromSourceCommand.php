@@ -11,8 +11,8 @@ use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use Danilocgsilva\EntityClone\Domain;
+use Danilocgsilva\EntityClone\Entities\DatabaseAccess;
 use Exception;
-use RuntimeException;
 use Danilocgsilva\EntityClone\Exceptions\MissingTargetDatabase;
 use Danilocgsilva\EntityClone\Exceptions\TargetTableAlreadyExists;
 use Danilocgsilva\EntityCloneCli\Helpers;
@@ -37,31 +37,47 @@ class CreateTableFromSourceCommand extends BaseCommand
         $io = new SymfonyStyle($input, $output);
         $io->title('Create Table from Source Database');
 
-        $options = $this->initializeOptions($input, $io);
-        if ($options === null) {
-            return Command::FAILURE;
-        }
-
-        [$sourceConnectionId, $targetConnectionId, $databaseName, $tableName] = $options;
-
         try {
             $entityManager = Helpers::createEntityManager();
+            $connections = $entityManager->getRepository(DatabaseAccess::class)->findAll();
 
-            $sourceConnection = $entityManager->getRepository(\Danilocgsilva\EntityClone\Entities\DatabaseAccess::class)
-                ->find($sourceConnectionId);
-
-            if (!$sourceConnection) {
-                throw new RuntimeException("Source connection with ID {$sourceConnectionId} not found");
+            if (empty($connections)) {
+                $io->error('No database connections registered.');
+                return Command::FAILURE;
             }
 
-            $targetConnection = $entityManager->getRepository(\Danilocgsilva\EntityClone\Entities\DatabaseAccess::class)
-                ->find($targetConnectionId);
-
-            if (!$targetConnection) {
-                throw new RuntimeException("Target connection with ID {$targetConnectionId} not found");
+            if (
+                !$input->getOption('source-connection')
+                || !$input->getOption('target-connection')
+            ) {
+                $this->listConnections($io, $connections);
             }
+
+            $sourceConnection = $this->selectConnection(
+                $input,
+                $io,
+                'source-connection',
+                'Select the source connection number:',
+                $connections
+            );
+            if (!$sourceConnection) return Command::FAILURE;
+
+            $targetConnection = $this->selectConnection(
+                $input,
+                $io,
+                'target-connection',
+                'Select the target connection number:',
+                $connections
+            );
+            if (!$targetConnection) return Command::FAILURE;
 
             $sourcePdo = Helpers::createPdoFromDatabaseConnectionEntity($sourceConnection);
+            $databaseName = $this->askDatabaseName($input, $io, $sourcePdo);
+            if (!$databaseName) return Command::FAILURE;
+
+            $tableName = $this->askTableName($input, $io, $sourcePdo, $databaseName);
+            if (!$tableName) return Command::FAILURE;
+
             $sourcePdo->exec("USE `{$databaseName}`");
             $sourceDomain = new Domain($sourcePdo);
             $targetDomain = Helpers::createDomainFromDatabaseConnectionEntity($targetConnection);
@@ -81,33 +97,57 @@ class CreateTableFromSourceCommand extends BaseCommand
         }
     }
 
-    private function initializeOptions(InputInterface $input, SymfonyStyle $io): ?array
+    private function listConnections(SymfonyStyle $io, array $connections): void
     {
-        $sourceConnectionId = $this->requireOption($input, $io, 'source-connection', 'Enter source connection ID:');
-        if (!$sourceConnectionId) {
+        $io->table(
+            ['Number', 'ID', 'Name', 'Host', 'User', 'Database', 'Port'],
+            array_map(
+                fn(DatabaseAccess $connection, int $index): array => [
+                    $index + 1,
+                    $connection->getId(),
+                    $connection->getName(),
+                    $connection->getHost(),
+                    $connection->getUser(),
+                    $connection->getDatabaseName(),
+                    $connection->getPort(),
+                ],
+                $connections,
+                array_keys($connections)
+            )
+        );
+    }
+
+    private function selectConnection(
+        InputInterface $input,
+        SymfonyStyle $io,
+        string $option,
+        string $question,
+        array $connections
+    ): ?DatabaseAccess {
+        $providedId = $input->getOption($option);
+        if ($providedId !== null && $providedId !== '') {
+            foreach ($connections as $connection) {
+                if ((string) $connection->getId() === (string) $providedId) {
+                    return $connection;
+                }
+            }
+
+            $io->error("Connection ID {$providedId} not found.");
             return null;
         }
 
-        $targetConnectionId = $this->requireOption($input, $io, 'target-connection', 'Enter target connection ID:');
-        if (!$targetConnectionId) {
+        $selection = trim((string) $io->ask($question));
+        if (!ctype_digit($selection)) {
+            $io->error('Invalid connection selection.');
             return null;
         }
 
-        $databaseName = $this->requireOption($input, $io, 'database-name', 'Enter database name:');
-        if (!$databaseName) {
+        $pick = (int) $selection;
+        if ($pick < 1 || $pick > count($connections)) {
+            $io->error('Invalid connection selection.');
             return null;
         }
 
-        $tableName = $this->requireOption($input, $io, 'table-name', 'Enter table name:');
-        if (!$tableName) {
-            return null;
-        }
-
-        return [
-            (int) $sourceConnectionId,
-            (int) $targetConnectionId,
-            $databaseName,
-            $tableName
-        ];
+        return $connections[$pick - 1];
     }
 }

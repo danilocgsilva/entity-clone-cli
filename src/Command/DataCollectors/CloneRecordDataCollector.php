@@ -27,7 +27,12 @@ class CloneRecordDataCollector extends BaseDataCollector
                 return null;
             }
 
-            $this->listConnections($connections);
+            if (
+                !$this->input->getOption('source-connection-id')
+                || !$this->input->getOption('target-connection-id')
+            ) {
+                $this->listConnections($connections);
+            }
 
             $sourceConnection = $this->selectConnection(
                 'source-connection-id',
